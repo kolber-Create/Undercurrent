@@ -1,0 +1,55 @@
+# Changelog
+
+## 1.3.0 (December 21, 2026)
+
+- **Ready to install on a phone:**
+  - an app icon and a manifest, so it opens full screen from the Home Screen
+  - works offline: the app is saved on the phone, and the latest version loads whenever there's a signal
+  - Home shows how to install it when it's opened in Safari
+
+## 1.2.0 (December 20, 2026)
+
+- **Important numbers:**
+  - Doctors can have a phone number, added from the Doctors list, a doctor's "+ New" row, or Important numbers.
+  - Quick-add buttons for Neurologist, OB, Pediatrician, Primary care, Nurse line, Pharmacy, and Poison Control (filled in with 1-800-222-1222). Add or remove as many as you like.
+  - Every number shows on the Ask tab as a tap-to-call button.
+- **Home:** the next appointment card has a Call button when that doctor has a number.
+
+## 1.1.0 (December 20, 2026)
+
+- **New Ask tab:**
+  - "What's going on?" shows the person's own history with a symptom: how often it happens, how long it usually lasts, how often it went away with nothing taken, what seemed to help, links to infusions and vaccines, seasons, and past doctor answers.
+  - "When to call right away": 911 plus your own numbers and the doctors' advice, which you can edit.
+  - "Ask Claude with my info": copies the question with a health summary to paste into the free Claude app. The user picks what's included and can preview it.
+  - Save any question for the doctor.
+  - Trusted sources, plus an optional patient portal link.
+- **People:** an optional "Details for the Ask tab" field (age, allergies and so on).
+- **Data:** no data changes. The new `ask` settings have defaults.
+
+## 1.0.0 (December 20, 2026)
+
+First version.
+
+- **People:** a person switcher, and adding people from the header or inside any form.
+- **Logging:**
+  - one-tap logging of symptoms, things taken, sicknesses, life stages and conditions
+  - editable start and end times
+  - severity, notes and photos on symptoms
+- **Check-ins:** open symptoms ask "Still have this?" every 24 hours. They can be turned off in Settings.
+- **Say it:** type or dictate a sentence and it fills in the entries, using rules and the user's lists (no AI).
+- **History:** filters, search, and 100 entries per page.
+- **Insights:**
+  - sick days by month and by season, and most common symptoms
+  - symptoms after infusions and vaccines, and symptoms away from home
+  - how long symptoms last with and without a treatment
+  - sick days during life stages
+- **Doctor:**
+  - questions and answers, with search and a warning about similar questions
+  - visit notes and the visit report
+  - instructions to copy for Claude, and filling in visit notes from pasted text
+- **Settings:**
+  - editable lists, location and home, appearance
+  - storage information and removing old photos
+  - backup and restore, including photos
+  - earlier copies of the data
+- **Data:** data version 2. Photos are stored separately, and photos from earlier test builds were moved over automatically.

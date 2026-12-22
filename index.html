@@ -1,0 +1,1282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Underflow</title>
+<meta name="claude:search" content="A family health log app: tap, type or dictate a sentence to record symptoms, sicknesses, medicines and questions for the doctor for each person. History, charts by month and season, pattern hints, and a visit report with question-and-answer notes. An Ask tab shows past history with a symptom, a call list, and copies a health summary to paste into an AI chat. Mobile app layout with a deep teal header and bottom tabs, like a symptom tracker or health diary.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Underflow">
+<meta name="theme-color" content="#0b4a5c">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f2f7f7,#051419);--card:light-dark(#fff,#0b2129);--ink:light-dark(#0a2530,#e4f1f3);--mute:light-dark(#4d6b75,#93b3bc);--line:light-dark(#d6e4e6,#1a3a45);--soft:light-dark(#e2eff0,#102f3a);--deep:light-dark(#0b4a5c,#08303c);--sea:light-dark(#127c7c,#46c1bd);--seaInk:light-dark(#fff,#04252b);--coral:light-dark(#c63d28,#ff8a73)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+body.lock{overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+h1,h2,h3{line-height:1.1;margin:0}
+p{margin:0 0 8px}
+:focus-visible{outline:3px solid var(--sea);outline-offset:2px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--deep);color:#fff;padding:calc(env(safe-area-inset-top,0px) + 16px) max(16px,env(safe-area-inset-right,0px)) 14px max(16px,env(safe-area-inset-left,0px))}
+.top .in{max-width:760px;margin:0 auto}
+.top h1{font-size:36px;font-weight:800;letter-spacing:-.01em}
+.top .sub{opacity:.85;font-size:15px}
+.people{display:flex;gap:8px;overflow-x:auto;padding-top:12px;scrollbar-width:none}
+.pchip{flex:none;border:1.5px solid rgba(255,255,255,.4);background:transparent;color:#fff;border-radius:999px;padding:8px 16px;min-height:42px;font-weight:600}
+.pchip[aria-pressed=true]{background:#fff;color:#0b4a5c;border-color:#fff}
+.pchip i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;vertical-align:1px}
+.pchip.add{border-style:dashed}
+</style>
+<header class="top">
+  <div class="in">
+    <h1>Underflow</h1>
+    <div class="sub" id="today"></div>
+    <div class="people" id="people" role="group" aria-label="Whose entries to show"></div>
+  </div>
+</header>
+
+<style>
+main{max-width:760px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-right,0px)) calc(100px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+.card h3{font-size:19px;margin-bottom:8px}
+.card h3 small{font-weight:500;color:var(--mute);font-size:14px}
+.quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:16px}
+.quick button{background:var(--sea);color:var(--seaInk);border:0;border-radius:16px;padding:16px 14px;min-height:88px;text-align:left;font-weight:800;font-size:18px;line-height:1.15}
+.quick button span{display:block;font-weight:500;font-size:13px;opacity:.9;margin-top:4px}
+.quick button.alt{background:var(--card);color:var(--ink);border:1.5px solid var(--line)}
+.row{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line)}
+.row:first-child{border-top:0;padding-top:4px}
+.row .m{flex:1}
+.row b{display:block;font-weight:700}
+.meta{color:var(--mute);font-size:14px}
+.dot{width:10px;height:10px;border-radius:50%;flex:none;margin-top:8px}
+.tapr{all:unset;display:flex;gap:12px;flex:1;cursor:pointer}
+.tapr:focus-visible{outline:3px solid var(--sea)}
+.btn{background:var(--sea);color:var(--seaInk);border:0;border-radius:12px;padding:10px 18px;min-height:46px;font-weight:700}
+.btn.ghost{background:transparent;color:var(--sea);border:1.5px solid var(--line)}
+.btn.sm{min-height:40px;padding:7px 14px;font-size:15px}
+.btn.danger{color:var(--coral)}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.flag{background:var(--soft);border-radius:12px;padding:10px 12px;margin-top:8px;font-size:15px}
+.hint{color:var(--sea);font-size:14px;font-weight:600}
+.empty{color:var(--mute);padding:6px 0}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1.5px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;min-height:42px;font-size:15px}
+.chip[aria-pressed=true]{background:var(--sea);border-color:var(--sea);color:var(--seaInk);font-weight:600}
+.chip.add{border-style:dashed;color:var(--sea);font-weight:600}
+.seg{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;margin-bottom:12px;scrollbar-width:none}
+.seg button{flex:none;border:1.5px solid var(--line);background:var(--card);border-radius:999px;padding:7px 14px;min-height:40px;font-size:14px;font-weight:600}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.field{margin:14px 0}
+.field>label,.lab{display:block;font-weight:700;font-size:15px;margin-bottom:6px}
+input[type=text],input[type=tel],input[type=search],input[type=number],input[type=datetime-local],select,textarea{width:100%;font-size:16px;border:1.5px solid var(--line);background:var(--card);border-radius:12px;padding:10px 12px;min-height:46px}
+textarea{resize:vertical}
+.tog{display:flex;gap:10px;align-items:center;font-weight:600;min-height:44px}
+.tog input{width:22px;height:22px;accent-color:var(--sea)}
+.newrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.newrow input,.newrow select{flex:1 1 140px}
+.day{font-weight:800;font-size:15px;color:var(--mute);margin:18px 0 6px}
+.day:first-child{margin-top:0}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+.stat b{display:block;font-size:34px;line-height:1;font-weight:800;color:var(--sea);margin-bottom:4px}
+.stat span{font-size:14px;color:var(--mute)}
+@media(min-width:620px){.stats{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.cols{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;height:170px;align-items:stretch}
+.cols div{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;font-size:12px;color:var(--mute)}
+.cols i{display:block;width:100%;background:var(--sea);border-radius:5px 5px 0 0}
+.cols em{font-style:normal;font-size:12px;color:var(--ink);font-weight:700}
+.hb{display:grid;grid-template-columns:minmax(0,8em) minmax(0,1fr);gap:8px 10px;align-items:center;font-size:15px}
+.hb .v{display:flex;align-items:center;gap:8px}
+.hb i{display:block;height:14px;background:var(--sea);border-radius:4px;flex:none}
+.hb small{color:var(--mute);font-size:13px}
+.seasons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.seasons div{background:var(--soft);border-radius:12px;padding:10px 12px;font-size:14px}
+.seasons b{display:block;font-size:15px}
+ul.pat{margin:0;padding-left:20px}
+ul.pat li{margin-bottom:8px}
+.qa .q{font-weight:700}
+.qa .a{margin-top:6px;padding:6px 0 6px 12px;border-left:3px solid var(--sea)}
+.qa .a.wait{border-color:var(--line);color:var(--mute)}
+.report h4{margin:16px 0 6px;font-size:16px}
+.report ol,.report ul{margin:0;padding-left:20px}
+.report li{margin-bottom:4px}
+.mt{margin-top:10px}
+.calls{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.callb{flex-direction:column;align-items:flex-start;text-align:left;justify-content:center;line-height:1.25;padding:10px 14px}
+.callb small{font-weight:500;font-size:14px;overflow-wrap:anywhere}
+.hist1{padding:12px 0;border-top:1px solid var(--line)}
+.hist1:first-child{border-top:0}
+.hist1 h4{font-size:17px;margin:0 0 6px}
+pre.prev{white-space:pre-wrap;font:14px/1.45 inherit;font-family:inherit;background:var(--soft);border-radius:12px;padding:12px;max-height:320px;overflow:auto}
+details summary{cursor:pointer;font-weight:700;color:var(--sea);min-height:40px;display:flex;align-items:center}
+a.btn{text-decoration:none;display:inline-flex;align-items:center}
+.card a{color:var(--sea)}
+.card a.btn{color:var(--seaInk)}.card a.btn.ghost{color:var(--sea)}
+.sayb{display:block;width:100%;text-align:left;background:var(--deep);color:#fff;border:0;border-radius:16px;padding:14px 16px;margin-bottom:10px;min-height:64px}
+.sayb b{display:block;font-size:19px;font-weight:800}
+.sayb span{font-size:14px;opacity:.85}
+.sayi{padding:10px 0;border-top:1px solid var(--line)}
+.sayi:first-of-type{border-top:0}
+.linkb{background:none;border:0;color:var(--sea);font-weight:700;padding:8px 0;min-height:40px}
+.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.thumbs{display:flex;flex-wrap:wrap;gap:8px}
+.th{position:relative}
+.thv{border:0;padding:0;background:none;display:block}
+.th img{width:84px;height:84px;object-fit:cover;border-radius:12px;display:block}
+.thx{position:absolute;top:-8px;right:-8px;width:32px;height:32px;border-radius:50%;border:2px solid var(--bg);background:var(--ink);color:var(--bg);font-weight:800;line-height:1;padding:0}
+.rth{width:52px;height:52px;object-fit:cover;border-radius:10px;flex:none}
+.chip.sw{width:46px;height:46px;padding:0;background:var(--c);border-color:var(--c)}
+.chip.sw[aria-pressed=true]{background:var(--c);border-color:var(--c);outline:3px solid var(--ink);outline-offset:2px}
+#viewer{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:40;display:flex;align-items:center;justify-content:center;padding:16px}
+#viewer img{max-width:100%;max-height:100%;border-radius:8px}
+#viewer button{position:absolute;top:calc(env(safe-area-inset-top,0px) + 12px);right:16px}
+</style>
+<main id="main" aria-live="polite"></main>
+
+<style>
+nav.tabs{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px);z-index:5}
+nav.tabs button{background:none;border:0;padding:10px 0;min-height:58px;font-size:12px;font-weight:700;color:var(--mute)}
+nav.tabs button svg{display:block;margin:0 auto 3px;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+nav.tabs button[aria-current=page]{color:var(--sea)}
+#sheet{position:fixed;inset:0;background:rgba(3,20,26,.55);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+#sheet[hidden]{display:none}
+.panel{background:var(--bg);width:100%;max-width:640px;max-height:94%;overflow-y:auto;border-radius:20px 20px 0 0;padding:0 16px calc(16px + env(safe-area-inset-bottom,0px))}
+.panel>header{position:sticky;top:0;background:var(--bg);display:flex;justify-content:space-between;align-items:center;gap:10px;padding:16px 0 8px;z-index:1}
+.panel h2{font-size:23px}
+.x{background:var(--soft);border:0;border-radius:999px;padding:8px 16px;min-height:42px;font-weight:700}
+.actions{display:flex;gap:10px;position:sticky;bottom:0;background:var(--bg);padding:12px 0 4px}
+.actions .btn:last-child{flex:1}
+.err{color:var(--coral);font-weight:700;min-height:1.5em}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(74px + env(safe-area-inset-bottom,0px));margin:0 auto;max-width:520px;background:var(--ink);color:var(--bg);border-radius:14px;padding:12px 16px;z-index:30;font-weight:600;font-size:15px}
+#toast[hidden]{display:none}
+@media print{.top,nav.tabs,#toast,.noprint{display:none!important}main{padding:0}.card{border:0}body{background:#fff;color:#000}}
+</style>
+<nav class="tabs" id="tabs" aria-label="Sections">
+  <button data-tab="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</button>
+  <button data-tab="hist"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>History</button>
+  <button data-tab="ins"><svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V5M19 20v-7"/></svg>Insights</button>
+  <button data-tab="ask"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/><path d="M10 9.2a2 2 0 1 1 2.6 1.9c-.4.2-.6.5-.6.9M12 13.6v.1"/></svg>Ask</button>
+  <button data-tab="doc"><svg viewBox="0 0 24 24"><path d="M8 4h8v4H8zM6 6H5v15h14V6h-1M9 13h6M9 17h4"/></svg>Doctor</button>
+  <button data-tab="set"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Settings</button>
+</nav>
+<div id="sheet" hidden></div>
+<div id="toast" role="status" hidden></div>
+<div id="viewer" hidden><img alt="Photo"><button class="x" type="button">Close</button></div>
+
+<script>
+{
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const H=36e5, D=864e5, KEY='underflow-v1';
+/* APP_VERSION: bump on every update. DATA_VERSION: bump only when the saved data's shape changes, and add a step to MIGRATIONS. */
+const APP_VERSION='1.3.0', DATA_VERSION=2;
+const MIGRATIONS={
+  1:o=>{o.set={notify:true,...o.set};o.people.forEach((p,i)=>{if(!p.color)p.color=COLORS[i%COLORS.length]})} /* 1 → 2 */
+};
+const COLORS=['#2aa198','#e8613c','#7c6cf0','#d9a400','#2f7de1','#c0398f','#5a9e3a'];
+const KINDS=[['illness','Sicknesses'],['stage','Life stages'],['ongoing','Ongoing conditions']];
+const SEASONS=['Winter','Winter','Spring','Spring','Spring','Summer','Summer','Summer','Fall','Fall','Fall','Winter'];
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+/* ---------- data ---------- */
+function defaults(){
+  const L=a=>a.map(n=>typeof n==='string'?{id:uid(),name:n}:{id:uid(),...n});
+  return {v:DATA_VERSION,appVer:APP_VERSION,people:[],active:'all',
+    lib:{
+      sym:L(['Cough','Headache','Fever','Sore throat','Runny nose','Congestion','Sneezing','Itchy eyes','Wheezing','Short of breath','Nausea','Vomiting','Diarrhea','Stomach pain','Fatigue','Body aches','Chills','Dizziness','Tingling','Numbness','Blurred vision','Eye pain','Rash','Earache','Breast pain','Feeling anxious']),
+      cond:L([{name:'Cold',kind:'illness'},{name:'Flu',kind:'illness'},{name:'Stomach bug',kind:'illness'},{name:'MS relapse',kind:'illness'},{name:'Mastitis',kind:'illness'},{name:'Sinus infection',kind:'illness'},{name:'Ear infection',kind:'illness'},{name:'Allergy flare',kind:'illness'},{name:'Asthma flare',kind:'illness'},{name:'Pregnancy',kind:'stage'},{name:'Breastfeeding',kind:'stage'},{name:'MS',kind:'ongoing'},{name:'Asthma',kind:'ongoing'},{name:'Allergies',kind:'ongoing'},{name:'Anxiety',kind:'ongoing'}]),
+      trt:L([{name:'Ocrevus infusion',amt:'',watch:true},{name:'Flu shot',amt:'',watch:true},{name:'Vaccine',amt:'',watch:true},{name:'Ibuprofen',amt:'400 mg'},{name:'Acetaminophen',amt:'500 mg'},{name:'Tea',amt:'1 cup'},{name:'Honey',amt:'1 tsp'},{name:'Inhaler',amt:'2 puffs'},{name:'Allergy pill',amt:'1 tablet'},{name:'Steroids',amt:''}]),
+      doc:[]
+    },
+    ev:[],sy:[],dz:[],qs:[],vs:[],ask:{nums:[],advice:'',portal:''},
+    set:{theme:'auto',loc:true,home:null,awayKm:80,watchDays:7,notify:true}
+  };
+}
+let S=defaults(), idb=null, ver=0;
+function openIdb(){return new Promise((res,rej)=>{try{const r=indexedDB.open('underflow',3);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('kv'))d.createObjectStore('kv');if(!d.objectStoreNames.contains('ph'))d.createObjectStore('ph');if(!d.objectStoreNames.contains('snap'))d.createObjectStore('snap')};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}})}
+/* one transaction helper: resolves with the last request's result once the write is safely done */
+const tx=(store,mode,fn)=>new Promise((res,rej)=>{if(!idb)return rej(new Error('no db'));let q;try{const t=idb.transaction(store,mode);q=fn(t.objectStore(store));t.oncomplete=()=>res(q?q.result:undefined);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)}catch(e){rej(e)}});
+async function load(){
+  try{idb=await openIdb();const v=await new Promise((res,rej)=>{const q=idb.transaction('kv').objectStore('kv').get(KEY);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)});if(v)return v}catch(e){idb=null}
+  try{const s=localStorage.getItem(KEY);if(s)return JSON.parse(s)}catch(e){}
+  return null;
+}
+let saveT=null;
+let readOnly=false;
+function save(){if(readOnly)return;ver++;clearTimeout(saveT);saveT=setTimeout(persist,300);sweepSoon()}
+addEventListener('pagehide',()=>{if(saveT){clearTimeout(saveT);persist()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&saveT){clearTimeout(saveT);persist()}});
+function persist(){
+  saveT=null; if(readOnly)return; const txt=JSON.stringify(S);
+  try{if(idb)idb.transaction('kv','readwrite').objectStore('kv').put(JSON.parse(txt),KEY)}catch(e){}
+  try{localStorage.setItem(KEY,txt)}catch(e){try{localStorage.setItem(KEY,JSON.stringify({...S,sy:S.sy.map(r=>({...r,photos:[]}))}))}catch(_){}}
+}
+function merge(v){const d=defaults();const o={...d,...v};o.ask={...d.ask,...(v.ask||{})};o.lib={...d.lib,...(v.lib||{})};o.set={...d.set,...(v.set||{})};['ev','sy','dz','qs','vs','people'].forEach(k=>o[k]=Array.isArray(v[k])?v[k]:[]);delete o.photoData;return o}
+
+/* ---------- helpers ---------- */
+const lib=(k,id)=>S.lib[k].find(x=>x.id===id);
+const nm=(k,id)=>lib(k,id)?.name||'(removed)';
+const person=id=>S.people.find(p=>p.id===id);
+const pName=id=>person(id)?.name||'?';
+const pColor=id=>person(id)?.color||'#888';
+const inP=r=>S.active==='all'||r.p===S.active;
+const pad=n=>String(n).padStart(2,'0');
+const toIn=t=>{const d=new Date(t);return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`};
+const fromIn=s=>{const t=new Date(s).getTime();return isNaN(t)?Date.now():t};
+const sameY=t=>new Date(t).getFullYear()===new Date().getFullYear();
+const fD=t=>new Date(t).toLocaleDateString(undefined,{month:'short',day:'numeric',...(sameY(t)?{}:{year:'numeric'})});
+const fT=t=>new Date(t).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+const fDT=t=>fD(t)+', '+fT(t);
+const dur=ms=>{ms=Math.max(0,ms);if(ms<H)return Math.max(1,Math.round(ms/6e4))+' min';if(ms<2*D){const h=Math.round(ms/H);return h+(h===1?' hr':' hrs')}return (Math.round(ms/D*10)/10)+' days'};
+const pad0=n=>(Math.round(n*10)/10).toString();
+const sod=t=>{const d=new Date(t);d.setHours(0,0,0,0);return d.getTime()};
+const dk=t=>{const d=new Date(t);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const km=(a,b)=>{const r=x=>x*Math.PI/180,dl=r(b.lat-a.lat),dn=r(b.lon-a.lon);const h=Math.sin(dl/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dn/2)**2;return 2*6371*Math.asin(Math.sqrt(h))};
+const plural=(n,w)=>n+' '+(n===1?w:/[^aeiou]y$/.test(w)?w.slice(0,-1)+'ies':w+'s');
+
+let toastT=null;
+function toast(msg,ms=4200){const t=$('#toast');t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,ms)}
+
+function grabLoc(rec){
+  if(!S.set.loc||!navigator.geolocation)return;
+  try{navigator.geolocation.getCurrentPosition(p=>{rec.loc={lat:+p.coords.latitude.toFixed(3),lon:+p.coords.longitude.toFixed(3)};save()},()=>{},{maximumAge:6e5,timeout:12000})}catch(e){}
+}
+
+/* ---------- pattern hints ---------- */
+const hintC=new Map();let hintV=-1;
+function hints(s){if(hintV!==ver){hintC.clear();hintV=ver}if(!hintC.has(s.id))hintC.set(s.id,hints0(s));return hintC.get(s.id)}
+function hints0(s){
+  const out=[], wd=S.set.watchDays*D;
+  const prev=S.dz.filter(d=>d.p===s.p&&lib('trt',d.t)?.watch&&d.at<=s.start&&s.start-d.at<=wd).sort((a,b)=>b.at-a.at)[0];
+  if(prev){const n=Math.round((sod(s.start)-sod(prev.at))/D);out.push(`started ${n===0?'the same day as':n===1?'1 day after':n+' days after'} ${nm('trt',prev.t)}`)}
+  if(S.set.home&&s.loc){const k=km(S.set.home,s.loc);if(k>S.set.awayKm)out.push(`started away from home (about ${Math.round(k*0.621)} mi)`)}
+  const d=new Date(s.start);
+  if(S.sy.some(o=>o!==s&&o.p===s.p&&o.t===s.t&&new Date(o.start).getFullYear()<d.getFullYear()&&new Date(o.start).getMonth()===d.getMonth()))out.push(`also logged in ${MON[d.getMonth()]} of an earlier year`);
+  if(!S.sy.some(o=>o!==s&&o.p===s.p&&o.t===s.t&&o.start<s.start))out.push('first time logged for '+pName(s.p));
+  return out;
+}
+
+/* ---------- people bar + tabs ---------- */
+const lk=()=>['ill','stage','ongoing'].includes(ui.lists)?'cond':ui.lists, lkind=()=>({ill:'illness',stage:'stage',ongoing:'ongoing'})[ui.lists];
+const ui={tab:'home',hist:{type:'all',range:30,q:'',limit:100},ins:{range:365},doc:{sub:'q',status:'open',doc:'all',q:''},rep:{p:null,doc:null,since:'last'},lists:'sym',ask:{p:null,q:'',text:'',touched:false,inc:{cond:true,sym:true,dz:true,watch:true,hist:true,docs:false}}};
+function drawPeople(){
+  const all=[{id:'all',name:'Everyone'},...S.people];
+  $('#people').innerHTML=S.people.length?all.map(p=>`<button class="pchip" data-pid="${esc(p.id)}" aria-pressed="${S.active===p.id}">${p.color?`<i style="background:${esc(p.color)}"></i>`:''}${esc(p.name)}</button>`).join('')+'<button class="pchip add" data-addp>+ Add</button>':'';
+}
+$('#people').addEventListener('click',e=>{if(e.target.closest('[data-addp]'))return personSheet();const b=e.target.closest('[data-pid]');if(!b)return;S.active=b.dataset.pid;save();render()});
+$('#tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(!b)return;ui.tab=b.dataset.tab;render();window.scrollTo(0,0)});
+function render(){
+  if(S.active!=='all'&&!person(S.active))S.active='all';
+  $('#today').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
+  drawPeople();
+  $$('#tabs [data-tab]').forEach(b=>{if(b.dataset.tab===ui.tab)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
+  const m=$('#main');
+  m.innerHTML=({home:vHome,hist:vHist,ins:vIns,ask:vAsk,doc:vDoc,set:vSet}[ui.tab])();
+  hydrate(m); if(ui.tab==='set'){storageInfo();drawSnaps()} if(ui.tab==='ask')askPrev();
+}
+
+/* ---------- sheet machinery ---------- */
+const sheet=$('#sheet');
+function openSheet(title,html,mount){
+  sheet.innerHTML=`<div class="panel" role="dialog" aria-modal="true" aria-label="${esc(title)}"><header><h2>${esc(title)}</h2><button class="x" data-close>Close</button></header>${html}<p class="err" id="f-err"></p></div>`;
+  sheet.hidden=false;document.body.classList.add('lock');$('#toast').hidden=true;
+  const p=$('.panel',sheet);p.scrollTop=0;
+  const wr=$('[data-new="who"]',p); if(wr)$('button',wr).addEventListener('click',()=>{const n=$('input',wr).value.trim();if(!n)return;const np=addPerson(n);const g=$('.chips[data-group="who"]',p);const b=document.createElement('button');b.type='button';b.className='chip';b.dataset.v=np.id;b.textContent=n;b.setAttribute('aria-pressed','false');g.insertBefore(b,$('.chip.add',g));$('input',wr).value='';wr.hidden=true;b.click();drawPeople()});
+  mount&&mount(p);
+}
+function closeSheet(){sheet.hidden=true;sheet.innerHTML='';document.body.classList.remove('lock');setTimeout(()=>{pendingPh.clear();sweepSoon()},0)}
+const err=m=>{const e=$('#f-err',sheet);if(e){e.textContent=m;e.scrollIntoView({block:'nearest'})}};
+sheet.addEventListener('click',e=>{
+  if(e.target===sheet||e.target.closest('[data-close]'))return closeSheet();
+  const c=e.target.closest('.chips .chip[data-v]');
+  if(c){const g=c.parentElement, grp=g.dataset.group;
+    if(g.dataset.multi)c.setAttribute('aria-pressed',c.getAttribute('aria-pressed')==='true'?'false':'true');
+    else $$(`.chips[data-group="${grp}"] .chip[data-v]`,sheet).forEach(x=>x.setAttribute('aria-pressed',x===c?'true':'false'));
+    g.dispatchEvent(new CustomEvent('pick',{bubbles:true,detail:{group:grp,v:c.dataset.v}}));return}
+  const a=e.target.closest('[data-add]');
+  if(a){const r=$(`[data-new="${a.dataset.add}"]`,sheet);r.hidden=!r.hidden;if(!r.hidden)$('input',r).focus();return}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!sheet.hidden)closeSheet()});
+sheet.addEventListener('input',e=>{if(e.target.type==='datetime-local')e.target.dataset.edited='1'});
+sheet.addEventListener('change',e=>{if(e.target.type==='datetime-local')e.target.dataset.edited='1'});
+const picked=(g)=>$$(`.chips[data-group="${g}"] .chip[aria-pressed="true"]`,sheet).map(c=>c.dataset.v);
+const chipsHTML=(group,items,sel,multi,addKey)=>`<div class="chips" data-group="${group}"${multi?' data-multi="1"':''}>${items.map(i=>`<button type="button" class="chip" data-v="${esc(i.id)}" aria-pressed="${sel.includes(i.id)}">${esc(i.name)}</button>`).join('')}${addKey?`<button type="button" class="chip add" data-add="${addKey}">+ New</button>`:''}</div>`;
+const whoHTML=sel=>`<div class="field"><span class="lab">Who</span>${chipsHTML('who',S.people,[sel],false,'who')}<div class="newrow" data-new="who" hidden><input type="text" id="new-who" placeholder="New person's name"><button type="button" class="btn sm">Add</button></div></div>`;
+const defWho=rec=>rec?.p||(S.active!=='all'?S.active:S.people[0]?.id);
+const timeHTML=(id,label,t)=>`<div class="field"><label for="${id}">${label}</label><input type="datetime-local" id="${id}" value="${toIn(t)}"></div>`;
+const getTime=(id,old)=>{const el=$('#'+id,sheet);return el&&el.dataset.edited?fromIn(el.value):(old??Date.now())};
+function twoTap(btn,fn,label='Tap again to delete'){btn.addEventListener('click',()=>{if(btn.dataset.armed){fn()}else{btn.dataset.armed='1';const o=btn.textContent;btn.textContent=label;setTimeout(()=>{if(btn.isConnected){delete btn.dataset.armed;btn.textContent=o}},3500)}})}
+function addLibInline(key,fields){ /* wires the "+ New" row for a library list */
+  const row=$(`[data-new="${key}"]`,sheet); if(!row)return;
+  $('button',row).addEventListener('click',()=>{
+    const name=$('input',row).value.trim(); if(!name)return;
+    const item={id:uid(),name,...(fields?fields(row):{})};
+    const k={sym:'sym',cond:'cond',trt:'trt',doc:'doc'}[key];
+    S.lib[k].push(item); save();
+    const grp=$(`.chips[data-group="${key}"]`,sheet)||$$(`.chips[data-group="${key}"]`,sheet).pop();
+    const b=document.createElement('button');b.type='button';b.className='chip';b.dataset.v=item.id;b.textContent=name;b.setAttribute('aria-pressed','false');
+    const target=key==='cond'?$(`.chips[data-group="cond"][data-kind="${item.kind}"]`,sheet)||grp:grp;
+    target.insertBefore(b,$('.chip.add',target)); b.click();
+    $$('input',row).forEach(i=>i.value='');row.hidden=true;
+  });
+}
+function needPeople(){toast('Add the people you track first (Settings, or the Home screen).');ui.tab='home';render()}
+
+function addPerson(name,color){const p={id:uid(),name,color:color||COLORS[S.people.length%COLORS.length]};S.people.push(p);save();return p}
+function personSheet(rec){
+  const isNew=!rec; rec=rec||{}; const col=rec.color||COLORS[S.people.length%COLORS.length];
+  openSheet(isNew?'Add a person':'Edit person',`
+    <div class="field"><label for="p-name">Name</label><input type="text" id="p-name" value="${esc(rec.name)}" placeholder="Name" autocomplete="off"></div>
+    <div class="field"><label for="p-info">Details for the Ask tab (optional)</label><input type="text" id="p-info" value="${esc(rec.info)}" placeholder="Age or birth year, allergies, anything a doctor would ask"></div>
+    <div class="field"><span class="lab">Color</span><div class="chips" data-group="col">${COLORS.map(c=>`<button type="button" class="chip sw" data-v="${c}" aria-pressed="${c===col}" aria-label="Color ${c}" style="--c:${c}"></button>`).join('')}</div></div>
+    ${isNew?'<p class="meta">Add as many people as you like: yourself, a partner, kids, even a pet.</p>':''}
+    <div class="actions">${isNew?'':'<button type="button" class="btn ghost danger" id="f-del">Delete</button>'}<button type="button" class="btn" id="f-save">${isNew?'Add':'Save'}</button></div>`,
+  panel=>{
+    const nameI=$('#p-name',panel); if(isNew)setTimeout(()=>nameI.focus(),50);
+    const go=()=>{const n=nameI.value.trim();if(!n)return err('Type a name.');const c=picked('col')[0];
+      const info=$('#p-info',panel).value.trim();if(isNew){const np=addPerson(n,c);np.info=info;save();closeSheet();render();toast(n+' added. Add another with + Add at the top.')}else{rec.name=n;rec.color=c;rec.info=info;save();closeSheet();render();toast('Saved.')}};
+    $('#f-save',panel).addEventListener('click',go); nameI.addEventListener('keydown',e=>{if(e.key==='Enter')go()});
+    if(!isNew)twoTap($('#f-del',panel),()=>{S.people=S.people.filter(p=>p!==rec);['sy','ev','dz','qs','vs'].forEach(k=>S[k]=S[k].filter(r=>r.p!==rec.id));save();closeSheet();render();toast('Deleted.')},'Tap again: deletes their entries too');
+  });
+}
+/* Photos live in their own store, outside the main data, so saving entries stays fast however many photos there are.
+   Each photo keeps a full copy (max 1280px) and a small thumbnail (max 240px) that lists load instead. */
+const loadImg=src=>new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=src});
+const drawTo=(img,max,q)=>{const sc=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.naturalWidth*sc));c.height=Math.max(1,Math.round(img.naturalHeight*sc));c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c.toDataURL('image/jpeg',q)};
+async function shrink(file){const url=URL.createObjectURL(file);try{const img=await loadImg(url);return{full:drawTo(img,1280,.72),thumb:drawTo(img,240,.6)}}finally{URL.revokeObjectURL(url)}}
+const thumbs=new Map(), pendingPh=new Set();
+const cacheThumb=(id,t)=>{thumbs.delete(id);thumbs.set(id,t);while(thumbs.size>300)thumbs.delete(thumbs.keys().next().value)};
+async function putPhoto(ph){if(!idb)return ph.full; const id='ph_'+uid(); await tx('ph','readwrite',st=>st.put(ph,id)); cacheThumb(id,ph.thumb); pendingPh.add(id); return id}
+async function getPhoto(id){if(String(id).startsWith('data:'))return{full:id,thumb:id};if(!idb)return null;return (await tx('ph','readonly',st=>st.get(id)))||null}
+async function hydrate(root){for(const img of $$('img[data-ph]:not([src])',root)){const id=img.dataset.ph;let t=thumbs.get(id);if(!t){const ph=await getPhoto(id).catch(()=>null);t=ph?.thumb||ph?.full;if(t)cacheThumb(id,t)}if(t&&img.isConnected)img.src=t}}
+let sweepT=null;
+function sweepSoon(){clearTimeout(sweepT);sweepT=setTimeout(sweepPhotos,8000)}
+async function sweepPhotos(){ /* removes photos no entry uses any more (deleted entries, removed photos, forms closed without saving) */
+  if(!idb)return 0; try{const used=new Set(S.sy.flatMap(r=>r.photos||[]));const keys=await tx('ph','readonly',st=>st.getAllKeys());const dead=(keys||[]).filter(k=>!used.has(k)&&!pendingPh.has(k));
+    if(dead.length){await tx('ph','readwrite',st=>{let q;dead.forEach(k=>{q=st.delete(k);thumbs.delete(k)});return q})}return dead.length}catch(_){return 0}}
+async function migratePhotos(){ /* moves photos saved inside entries by version 1 into the photo store */
+  if(!idb)return; let n=0;
+  for(const r of S.sy){if(!r.photos?.some(x=>String(x).startsWith('data:')))continue;
+    const out=[];for(const x of r.photos){if(!String(x).startsWith('data:')){out.push(x);continue}try{const img=await loadImg(x);const id=await putPhoto({full:x,thumb:drawTo(img,240,.6)});out.push(id);n++}catch(_){out.push(x)}}r.photos=out}
+  if(n){save();pendingPh.clear();render()}
+}
+const viewer=$('#viewer');
+async function viewPhoto(id){const ph=await getPhoto(id).catch(()=>null);if(!ph)return toast('That photo couldn’t be found.');$('img',viewer).src=ph.full;viewer.hidden=false}
+viewer.addEventListener('click',()=>{viewer.hidden=true;$('img',viewer).removeAttribute('src')});
+document.addEventListener('click',e=>{const t=e.target.closest('[data-photo]');if(t&&!sheet.contains(t)){e.stopPropagation();const r=S.sy.find(x=>x.id===t.dataset.photo);if(r?.photos?.[0])viewPhoto(r.photos[0])}},true);
+/* ---------- forms ---------- */
+const sevHTML=v=>`<div class="field"><span class="lab">How bad (optional)</span>${chipsHTML('sev',[1,2,3,4,5].map(n=>({id:String(n),name:n+(n===1?' mild':n===3?' medium':n===5?' severe':'')})),v?[String(v)]:[],false)}</div>`;
+function openEvents(p,keep){return S.ev.filter(e=>e.p===p&&(!e.end||e.id===keep))}
+
+function symSheet(rec){
+  if(!S.people.length)return needPeople();
+  const isNew=!rec||!!rec._draft; rec=rec||{};
+  openSheet(isNew?'Log a symptom':'Edit symptom',`
+    ${whoHTML(defWho(rec))}
+    <div class="field"><span class="lab">What${isNew?' (pick one or more)':''}</span>${chipsHTML('sym',S.lib.sym,rec.t?[rec.t]:[],isNew,'sym')}
+      <div class="newrow" data-new="sym" hidden><input type="text" id="new-sym" placeholder="New symptom name"><button type="button" class="btn sm">Add</button></div></div>
+    ${timeHTML('f-start','Started',rec.start||Date.now())}
+    ${sevHTML(rec.sev)}
+    <div class="field" id="evwrap"></div>
+    <label class="tog"><input type="checkbox" id="f-ongoing" ${rec.end?'':'checked'}> Still going</label>
+    <div id="endwrap" ${rec.end?'':'hidden'}>${timeHTML('f-end','Ended',rec.end||Date.now())}</div>
+    <div class="field"><label for="f-note">Notes</label><textarea id="f-note" rows="3" placeholder="Optional">${esc(rec.note)}</textarea></div>
+    <div class="field"><span class="lab">Photos (optional)</span><div class="thumbs" id="thumbs"></div><label class="btn sm ghost mt" style="display:inline-flex;align-items:center">+ Add photo<input type="file" id="f-photo" class="vh" accept="image/*" multiple></label></div>
+    ${isNew?'<label class="tog"><input type="checkbox" id="f-ask"> Ask the doctor about this</label>':''}
+    <div class="actions">${isNew?'':'<button type="button" class="btn ghost danger" id="f-del">Delete</button>'}<button type="button" class="btn" id="f-save">Save</button></div>`,
+  panel=>{
+    addLibInline('sym');
+    const photos=[...(rec.photos||[])];
+    const drawThumbs=()=>{$('#thumbs',panel).innerHTML=photos.map((id,i)=>`<div class="th"><button type="button" class="thv" data-view="${i}"><img data-ph="${esc(id)}" alt="Photo ${i+1}"></button><button type="button" class="thx" data-rm="${i}" aria-label="Remove photo ${i+1}">×</button></div>`).join('');hydrate(panel)};
+    drawThumbs();
+    panel.addEventListener('click',e=>{const v=e.target.closest('[data-view]');if(v)return viewPhoto(photos[+v.dataset.view]);const r=e.target.closest('[data-rm]');if(r){photos.splice(+r.dataset.rm,1);drawThumbs()}});
+    $('#f-photo',panel).addEventListener('change',async e=>{const fs=[...e.target.files];e.target.value='';for(const f of fs){try{if(photos.length>=12){err('Up to 12 photos per entry.');break}photos.push(await putPhoto(await shrink(f)));drawThumbs()}catch(_){err('That photo couldn’t be read.')}}});
+    const drawEv=()=>{const p=picked('who')[0];const evs=openEvents(p,rec.e);
+      $('#evwrap',panel).innerHTML=`<span class="lab">Part of</span>${chipsHTML('ev',[{id:'',name:'Nothing'},...evs.map(e=>({id:e.id,name:nm('cond',e.t)}))],[rec.e||''],false)}${evs.length?'':'<p class="meta mt">Nothing open for this person. Log a sickness or condition to link symptoms to it.</p>'}`};
+    drawEv();
+    panel.addEventListener('pick',e=>{if(e.detail.group==='who')drawEv()});
+    $('#f-ongoing',panel).addEventListener('change',e=>{$('#endwrap',panel).hidden=e.target.checked});
+    if(!isNew)twoTap($('#f-del',panel),()=>{S.sy=S.sy.filter(x=>x!==rec);save();closeSheet();render();toast('Deleted')});
+    $('#f-save',panel).addEventListener('click',()=>{
+      const p=picked('who')[0], ts=picked('sym'); if(!p)return err('Pick who this is for.'); if(!ts.length)return err('Pick a symptom.');
+      const start=getTime('f-start',rec.start), end=$('#f-ongoing',panel).checked?null:getTime('f-end',rec.end);
+      if(end&&end<start)return err('The end time is before the start time.');
+      const sev=+picked('sev')[0]||null, e=picked('ev')[0]||null, note=$('#f-note',panel).value.trim(), made=[];
+      if(isNew){ts.forEach(t=>{const r={id:uid(),p,t,start,end,sev,e,note,at:Date.now(),photos:[...photos]};S.sy.push(r);made.push(r)});
+        if($('#f-ask',panel)?.checked)made.forEach(r=>S.qs.push({id:uid(),p,doc:null,text:`${nm('sym',r.t)} since ${fD(r.start)}${note?' ('+note+')':''}: what could be causing this, and what should we do?`,at:Date.now(),ans:'',ansAt:null,visit:null,ref:r.id}));
+      }else Object.assign(rec,{p,t:ts[0],start,end,sev,e,note,photos:[...photos]});
+      save();closeSheet();render();
+      if(isNew){made.forEach(grabLoc);const h=made.flatMap(r=>hints(r).slice(0,1).map(x=>nm('sym',r.t)+' '+x));toast(h.length?h.slice(0,2).join('. ')+'.':'Saved.',6000)}else toast('Saved.');
+      if(rec._after)setTimeout(rec._after,0);
+    });
+  });
+}
+
+function doseSheet(rec){
+  if(!S.people.length)return needPeople();
+  const isNew=!rec||!!rec._draft; rec=rec||{};
+  openSheet(isNew?'Took something':'Edit',`
+    ${whoHTML(defWho(rec))}
+    <div class="field"><span class="lab">What</span>${chipsHTML('trt',S.lib.trt,rec.t?[rec.t]:[],false,'trt')}
+      <div class="newrow" data-new="trt" hidden><input type="text" id="new-trt" placeholder="Name, like Zyrtec"><input type="text" id="new-amt" placeholder="Usual amount"><label class="tog"><input type="checkbox" id="new-watch"> Watch for symptoms afterward (infusions, vaccines)</label><button type="button" class="btn sm">Add</button></div></div>
+    <div class="field"><label for="f-amt">How much</label><input type="text" id="f-amt" value="${esc(rec.amt)}" placeholder="Optional"></div>
+    ${timeHTML('f-at','When',rec.at||Date.now())}
+    <div class="field"><label for="f-note">Notes</label><textarea id="f-note" rows="2" placeholder="Optional">${esc(rec.note)}</textarea></div>
+    <div class="actions">${isNew?'':'<button type="button" class="btn ghost danger" id="f-del">Delete</button>'}<button type="button" class="btn" id="f-save">Save</button></div>`,
+  panel=>{
+    addLibInline('trt',row=>({amt:$('#new-amt',row).value.trim(),watch:$('#new-watch',row).checked}));
+    panel.addEventListener('pick',e=>{if(e.detail.group==='trt'){const t=lib('trt',e.detail.v);if(t)$('#f-amt',panel).value=t.amt||''}});
+    if(!isNew)twoTap($('#f-del',panel),()=>{S.dz=S.dz.filter(x=>x!==rec);save();closeSheet();render();toast('Deleted')});
+    $('#f-save',panel).addEventListener('click',()=>{
+      const p=picked('who')[0], t=picked('trt')[0]; if(!p)return err('Pick who this is for.'); if(!t)return err('Pick what was taken.');
+      const r={p,t,amt:$('#f-amt',panel).value.trim(),at:getTime('f-at',rec.at),note:$('#f-note',panel).value.trim()};
+      if(isNew){r.id=uid();S.dz.push(r);grabLoc(r)}else Object.assign(rec,r);
+      save();closeSheet();render();
+      toast(lib('trt',t)?.watch?`Saved. Underflow will flag symptoms in the next ${S.set.watchDays} days.`:'Saved.');
+      if(rec._after)setTimeout(rec._after,0);
+    });
+  });
+}
+
+function evSheet(rec,kind){
+  if(!S.people.length)return needPeople();
+  const isNew=!rec||!!rec._draft; rec=rec||{}; if(!isNew)kind=null;
+  openSheet(isNew?(kind==='stage'?'Add a life stage':kind==='ongoing'?'Add a condition':'Sickness or condition'):'Edit',`
+    ${whoHTML(defWho(rec))}
+    ${KINDS.filter(([k])=>!kind||k===kind).map(([k,l])=>`<div class="field"><span class="lab">${kind?'Which one':l}</span>${chipsHTML('cond',S.lib.cond.filter(c=>c.kind===k),rec.t?[rec.t]:[],false).replace('data-group="cond"',`data-group="cond" data-kind="${k}"`)}</div>`).join('')}
+    <button type="button" class="chip add" data-add="cond">+ New</button>
+    <div class="newrow" data-new="cond" hidden><input type="text" id="new-cond" placeholder="Name, like Strep throat"><select id="new-kind" aria-label="Type">${KINDS.map(([k,l])=>`<option value="${k}" ${k===kind?'selected':''}>${l.slice(0,-1)}</option>`).join('')}</select><button type="button" class="btn sm">Add</button></div>
+    ${timeHTML('f-start','Started',rec.start||Date.now())}
+    <label class="tog"><input type="checkbox" id="f-ongoing" ${rec.end?'':'checked'}> Still going</label>
+    <div id="endwrap" ${rec.end?'':'hidden'}>${timeHTML('f-end','Ended',rec.end||Date.now())}</div>
+    <div class="field"><label for="f-note">Notes</label><textarea id="f-note" rows="2" placeholder="Optional">${esc(rec.note)}</textarea></div>
+    <div class="actions">${isNew?'':'<button type="button" class="btn ghost danger" id="f-del">Delete</button>'}<button type="button" class="btn" id="f-save">Save</button></div>`,
+  panel=>{
+    addLibInline('cond',row=>({kind:$('#new-kind',row).value}));
+    $('#f-ongoing',panel).addEventListener('change',e=>{$('#endwrap',panel).hidden=e.target.checked});
+    if(!isNew)twoTap($('#f-del',panel),()=>{S.ev=S.ev.filter(x=>x!==rec);S.sy.forEach(s=>{if(s.e===rec.id)s.e=null});save();closeSheet();render();toast('Deleted')});
+    $('#f-save',panel).addEventListener('click',()=>{
+      const p=picked('who')[0], t=picked('cond')[0]; if(!p)return err('Pick who this is for.'); if(!t)return err('Pick a sickness or condition.');
+      const start=getTime('f-start',rec.start), end=$('#f-ongoing',panel).checked?null:getTime('f-end',rec.end);
+      if(end&&end<start)return err('The end time is before the start time.');
+      const r={p,t,start,end,note:$('#f-note',panel).value.trim()};
+      if(isNew){r.id=uid();S.ev.push(r)}else Object.assign(rec,r);
+      save();closeSheet();render();toast('Saved.');if(rec._after)setTimeout(rec._after,0);
+    });
+  });
+}
+
+function endSheet(rec,kind){
+  openSheet(`When did ${kind==='ev'?nm('cond',rec.t):nm('sym',rec.t).toLowerCase()} end?`,`
+    <p class="meta">Started ${fDT(rec.start)} for ${esc(pName(rec.p))}.</p>
+    ${timeHTML('f-end','Ended',Date.now())}
+    <div class="actions"><button type="button" class="btn" id="f-save">Save end time</button></div>`,
+  panel=>{$('#f-save',panel).addEventListener('click',()=>{const end=getTime('f-end',Date.now());if(end<rec.start)return err('The end time is before the start time.');rec.end=end;save();closeSheet();render();toast(`Ended. Lasted ${dur(end-rec.start)}.`)})});
+}
+
+/* ---------- questions: similar search ---------- */
+const SYN=[['headache','migraine','head'],['tired','fatigue','exhausted','exhaustion','energy'],['vomit','vomiting','throw','throwing','puke','nausea','nauseous','sick'],['ibuprofen','advil','motrin'],['acetaminophen','tylenol'],['breastfeeding','nursing','breastfeed','milk','mastitis'],['pregnant','pregnancy','baby','birth','delivery'],['ocrevus','infusion','ocrelizumab'],['cough','coughing'],['fever','temperature'],['rash','hives','itchy'],['allergy','allergies','allergic','pollen'],['flu','influenza'],['vaccine','shot','vaccination','immunization','booster'],['anxiety','anxious','panic','stress'],['tingling','numbness','numb','pins'],['vision','eye','eyes','blurry','blurred'],['stomach','tummy','belly','diarrhea'],['medicine','medication','meds','drug','pill','dose']];
+const STOP=new Set('a an the is it to of and or for on in at be do does did i we she he my her his our me you can should could would will with about any what when how why is are was were this that there than then as by from have has had not no if so too very more most just get got take taking use ok okay safe'.split(' '));
+const norm=w=>{w=w.toLowerCase().replace(/[^a-z0-9]/g,'');if(w.length>4&&w.endsWith('s'))w=w.slice(0,-1);const g=SYN.findIndex(a=>a.includes(w));return g>=0?'#'+g:w};
+const toks=s=>new Set(String(s).split(/\s+/).map(norm).filter(w=>w&&w.length>2&&!STOP.has(w)));
+function similar(text,p,skip){
+  const a=toks(text); if(!a.size)return [];
+  return S.qs.filter(q=>q!==skip&&(!p||q.p===p)).map(q=>{const b=toks(q.text+' '+(q.ans||''));let n=0;a.forEach(w=>{if(b.has(w))n++});return{q,n}}).filter(x=>x.n>0).sort((x,y)=>y.n-x.n||y.q.at-x.q.at).slice(0,4);
+}
+const qaHTML=(q,small)=>`<div class="qa"><div class="q">${esc(q.text)}</div><div class="meta">${esc(pName(q.p))}${q.doc?' · '+esc(nm('doc',q.doc)):''} · asked ${fD(q.at)}</div>${q.ans?`<div class="a">${esc(q.ans)}<div class="meta">Answered ${fD(q.ansAt||q.at)}${q.doc?' by '+esc(nm('doc',q.doc)):''}</div></div>`:`<div class="a wait">${small?'Not answered yet':'Waiting for an answer'}</div>`}</div>`;
+const docItems=()=>S.lib.doc.map(d=>({id:d.id,name:d.name+(d.spec?' ('+d.spec+')':'')}));
+const docNewHTML=`<div class="newrow" data-new="doc" hidden><input type="text" id="new-doc" placeholder="Doctor's name"><input type="text" id="new-spec" placeholder="Specialty, like Neurologist"><input type="tel" id="new-docphone" placeholder="Phone (optional)"><button type="button" class="btn sm">Add</button></div>`;
+
+function qSheet(rec){
+  if(!S.people.length)return needPeople();
+  const isNew=!rec||!!rec._draft; rec=rec||{};
+  openSheet(isNew?'Question for the doctor':'Question',`
+    ${whoHTML(defWho(rec))}
+    <div class="field"><span class="lab">Which doctor</span>${chipsHTML('doc',[{id:'',name:'Not sure yet'},...docItems()],[rec.doc||''],false,'doc')}${docNewHTML}</div>
+    <div class="field"><label for="q-text">Question</label><textarea id="q-text" rows="3" placeholder="Type or tap the mic on the keyboard">${esc(rec.text)}</textarea></div>
+    <div id="sim"></div>
+    ${isNew?'':`<div class="field"><label for="q-ans">Doctor's answer</label><textarea id="q-ans" rows="3" placeholder="What the doctor said">${esc(rec.ans)}</textarea></div>${timeHTML('q-ansat','Answered on',rec.ansAt||Date.now())}`}
+    <div class="actions">${isNew?'':'<button type="button" class="btn ghost danger" id="f-del">Delete</button>'}<button type="button" class="btn" id="f-save">Save</button></div>`,
+  panel=>{
+    addLibInline('doc',row=>({spec:$('#new-spec',row).value.trim(),phone:$('#new-docphone',row).value.trim()}));
+    let t=null;const drawSim=()=>{const s=similar($('#q-text',panel).value,picked('who')[0],rec);$('#sim',panel).innerHTML=s.length?`<div class="flag"><b>Already asked something like this?</b>${s.map(x=>`<div class="mt">${qaHTML(x.q,true)}</div>`).join('')}</div>`:''};
+    $('#q-text',panel).addEventListener('input',()=>{clearTimeout(t);t=setTimeout(drawSim,180)});
+    panel.addEventListener('pick',e=>{if(e.detail.group==='who')drawSim()});
+    if(!isNew||rec.text)drawSim();
+    if(!isNew)twoTap($('#f-del',panel),()=>{S.qs=S.qs.filter(x=>x!==rec);save();closeSheet();render();toast('Deleted')});
+    $('#f-save',panel).addEventListener('click',()=>{
+      const p=picked('who')[0], text=$('#q-text',panel).value.trim(); if(!p)return err('Pick who this is for.'); if(!text)return err('Type the question.');
+      const doc=picked('doc')[0]||null;
+      if(isNew){S.qs.push({id:uid(),p,doc,text,at:Date.now(),ans:'',ansAt:null,visit:null})}
+      else{const ans=$('#q-ans',panel).value.trim();Object.assign(rec,{p,doc,text,ans,ansAt:ans?getTime('q-ansat',rec.ansAt):null})}
+      save();closeSheet();if(ui.tab!=='home'&&ui.tab!=='ask')ui.tab='doc';render();toast(ui.tab==='ask'?'Saved for the next visit. Find it on the Doctor tab.':'Saved.');if(rec._after)setTimeout(rec._after,0);
+    });
+  });
+}
+
+function visitSheet(rec){
+  if(!S.people.length)return needPeople();
+  const isNew=!rec; rec=rec||{};
+  openSheet(isNew?'Doctor visit':'Edit visit',`
+    ${whoHTML(defWho(rec))}
+    <div class="field"><span class="lab">Doctor</span>${chipsHTML('doc',docItems(),rec.doc?[rec.doc]:[],false,'doc')}${docNewHTML}</div>
+    ${timeHTML('v-at','When (a future time makes it an upcoming appointment)',rec.at||Date.now())}
+    <div id="vq"></div>
+    <div class="field"><span class="lab">From a recording (optional)</span>
+      <p class="meta">Record the visit with the iPhone Notes app. Paste its summary below, or tap Copy instructions, paste them into Claude with the transcript, and paste Claude's reply below.</p>
+      <div class="btns"><button type="button" class="btn sm ghost" id="v-copy">Copy instructions for Claude</button></div>
+      <textarea id="v-prompt" rows="5" hidden aria-label="Instructions to copy"></textarea>
+      <textarea id="v-paste" rows="4" class="mt" placeholder="Paste a summary or Claude's notes here"></textarea>
+      <div class="btns"><button type="button" class="btn sm" id="v-fill">Fill in from pasted text</button></div></div>
+    <div class="field"><label for="v-note">Visit notes</label><textarea id="v-note" rows="4" placeholder="What was discussed, test results, plan">${esc(rec.note)}</textarea></div>
+    <div class="field"><label for="v-next">To ask next time (one per line)</label><textarea id="v-next" rows="3" placeholder="Each line becomes a question for this doctor"></textarea></div>
+    <div class="actions">${isNew?'':'<button type="button" class="btn ghost danger" id="f-del">Delete</button>'}<button type="button" class="btn" id="f-save">Save</button></div>`,
+  panel=>{
+    addLibInline('doc',row=>({spec:$('#new-spec',row).value.trim(),phone:$('#new-docphone',row).value.trim()}));
+    let qOrder=[];
+    const drawQ=()=>{const p=picked('who')[0], d=picked('doc')[0];
+      const list=S.qs.filter(q=>q.p===p&&((!q.ans&&(!q.doc||q.doc===d))||(rec.id&&q.visit===rec.id)));
+      $('#vq',panel).innerHTML=`<span class="lab">Questions and answers</span>${list.length?list.map(q=>`<div class="field"><label for="ans-${esc(q.id)}">${esc(q.text)}</label><textarea id="ans-${esc(q.id)}" data-q="${esc(q.id)}" rows="2" placeholder="Doctor's answer">${esc(q.ans)}</textarea></div>`).join(''):'<p class="meta">No open questions for this person and doctor.</p>'}`;qOrder=list.map(q=>q.id)};
+    drawQ(); panel.addEventListener('pick',e=>{if(e.detail.group==='who'||e.detail.group==='doc')drawQ()});
+    $('#v-copy',panel).addEventListener('click',async()=>{const d=picked('doc')[0];const txt=visitPrompt(qOrder.map(id=>S.qs.find(q=>q.id===id)).filter(Boolean),d?nm('doc',d):'');
+      try{await navigator.clipboard.writeText(txt);toast('Copied. Paste it into Claude, then paste the visit transcript after it.')}catch(_){const ta=$('#v-prompt',panel);ta.value=txt;ta.hidden=false;ta.select();toast('Select all of this text and copy it.')}});
+    $('#v-fill',panel).addEventListener('click',()=>{const txt=$('#v-paste',panel).value.trim();if(!txt)return err('Paste the summary or notes first.');
+      const r=parseVisitPaste(txt,qOrder);let n=0;
+      Object.entries(r.ans).forEach(([id,a])=>{const ta=$('#ans-'+CSS.escape(id),panel);if(ta){ta.value=ta.value.trim()?ta.value.trim()+' '+a:a;n++}});
+      if(r.notes.length){const vn=$('#v-note',panel);vn.value=(vn.value.trim()?vn.value.trim()+'\n':'')+r.notes.join('\n')}
+      if(r.next.length){const nx=$('#v-next',panel);nx.value=(nx.value.trim()?nx.value.trim()+'\n':'')+r.next.join('\n')}
+      $('#v-paste',panel).value='';err('');toast(`Filled in ${plural(n,'answer')}${r.notes.length?' and added notes':''}${r.next.length?` and ${plural(r.next.length,'question')} for next time`:''}. Check them, then Save.`,7000)});
+    if(!isNew)twoTap($('#f-del',panel),()=>{S.vs=S.vs.filter(x=>x!==rec);S.qs.forEach(q=>{if(q.visit===rec.id)q.visit=null});save();closeSheet();render();toast('Deleted')});
+    $('#f-save',panel).addEventListener('click',()=>{
+      const p=picked('who')[0], doc=picked('doc')[0]; if(!p)return err('Pick who this is for.'); if(!doc)return err('Pick or add the doctor.');
+      const at=getTime('v-at',rec.at); const v=isNew?{id:uid()}:rec; Object.assign(v,{p,doc,at,note:$('#v-note',panel).value.trim()}); if(isNew)S.vs.push(v);
+      $$('[data-q]',panel).forEach(ta=>{const q=S.qs.find(x=>x.id===ta.dataset.q);const a=ta.value.trim();if(!q)return;if(a){q.ans=a;q.ansAt=q.ansAt&&q.visit===v.id?q.ansAt:at;q.visit=v.id;q.doc=q.doc||doc}else if(q.visit===v.id){q.ans='';q.ansAt=null;q.visit=null}});
+      $('#v-next',panel).value.split('\n').map(s=>s.trim()).filter(Boolean).forEach(text=>S.qs.push({id:uid(),p,doc,text,at:Date.now(),ans:'',ansAt:null,visit:null}));
+      save();closeSheet();ui.tab='doc';ui.doc.sub='v';render();toast('Visit saved.');
+    });
+  });
+}
+
+/* ---------- Say it: turns plain sentences into entries using rules and her own lists (no AI) ---------- */
+const NUMW={a:1,an:1,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,couple:2,few:3,several:3};
+const numOf=w=>{w=String(w).replace(/ of$/,'').toLowerCase();return /^\d/.test(w)?parseFloat(w):(NUMW[w]??null)};
+const NUMRE='(\\d+(?:\\.\\d+)?|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|couple(?: of)?|few|several)';
+const reEsc=x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+const wordRe=w=>new RegExp('(?<![a-z0-9])'+reEsc(w)+"(?:'s)?(?![a-z0-9])",'i');
+const SAYSYN={
+  sym:{Vomiting:['throwing up','threw up','throw up','puking','puked','vomited','vomit'],Nausea:['nauseous','nauseated','queasy'],Fatigue:['tired','exhausted','wiped out','worn out','no energy','fatigued','drained'],Headache:['head hurts','head ache','headaches','migraine','migraines'],Congestion:['stuffy','stuffed up','congested','stuffy nose'],'Runny nose':['sniffles','nose is running','drippy nose','sniffly'],Fever:['temperature','feverish','temp of','fevers'],'Sore throat':['throat hurts','scratchy throat','throat is sore'],Cough:['coughing','coughs','coughed'],Sneezing:['sneezes','sneezy','sneeze'],'Itchy eyes':['eyes itch','eyes are itchy','watery eyes'],Wheezing:['wheezy','wheeze'],'Short of breath':["can't breathe",'cant breathe','trouble breathing','out of breath','shortness of breath','hard to breathe'],'Stomach pain':['stomach ache','stomachache','tummy ache','stomach hurts','belly ache','belly hurts','stomach cramps'],Diarrhea:['the runs','loose stools'],'Body aches':['achy','aches','body ache','sore all over'],Chills:['shivering','shivers','chilled'],Dizziness:['dizzy','lightheaded','light headed','vertigo'],Tingling:['tingly','pins and needles','tingles'],Numbness:['numb'],'Blurred vision':['blurry vision','vision is blurry','blurry'],'Eye pain':['eye hurts','eyes hurt','eye ache'],Rash:['hives','rashes'],Earache:['ear hurts','ear ache','ear pain','ears hurt'],'Breast pain':['breast is sore','sore breast','breast hurts','breasts hurt'],'Feeling anxious':['anxious','anxiety','panicky','panic attack','on edge']},
+  cond:{Flu:['the flu','influenza'],'Stomach bug':['stomach flu','norovirus','stomach virus','tummy bug'],Cold:['a cold','head cold','common cold'],'MS relapse':['relapse','ms flare','ms flare up'],'Allergy flare':['allergies are bad','allergies flaring','allergies acting up','allergy flare up'],'Asthma flare':['asthma attack'],'Sinus infection':['sinusitis'],Pregnancy:['pregnant'],Breastfeeding:['nursing','breast feeding']},
+  trt:{Ibuprofen:['advil','motrin'],Acetaminophen:['tylenol','paracetamol'],'Ocrevus infusion':['ocrevus','infusion'],'Flu shot':['flu vaccine'],Vaccine:['vaccines','vaccination','shots','immunization'],Inhaler:['albuterol','rescue inhaler'],'Allergy pill':['zyrtec','claritin','allegra','antihistamine','benadryl']}
+};
+function sayPhrases(){const out=[];['sym','cond','trt'].forEach(k=>S.lib[k].forEach(x=>{if(k==='cond'&&x.kind==='ongoing')return;new Set([x.name.toLowerCase().replace(/\s*\(.*?\)\s*/g,' ').trim(),...(SAYSYN[k][x.name]||[])]).forEach(ph=>ph&&out.push({k,id:x.id,ph}))}));return out.sort((a,b)=>b.ph.length-a.ph.length)}
+const ENDB=/\b(no more|no longer|stopped|got rid of|recovered from|over (?:the|her|his|my)|done with|finished|ended|getting over)\s*$/;
+const ENDA=/^\W*(?:(?:is|are|has|have|finally|seems|seem|all|totally|completely)\s+)*(gone|went away|go away|stopped|over|ended|resolved|cleared up|cleared|done|disappeared|subsided|let up)\b/;
+const NEG=/\b(no|not|without|never|denies|isn't|aren't|don't|doesn't|didn't|free of|hasn't|haven't|wasn't|weren't|zero|skipped)\b/;
+function parseTime(s,now){
+  const unit=u=>/^m/.test(u)?6e4:/^h/.test(u)?H:/^d/.test(u)?D:7*D;
+  let m=s.match(new RegExp('\\b(?:a )?'+NUMRE+' (minutes?|mins?|hours?|hrs?|days?|weeks?) ago\\b'));
+  if(m)return now-numOf(m[1])*unit(m[2]);
+  m=s.match(new RegExp('\\bfor (?:the )?(?:last |past )?(?:a )?'+NUMRE+' (hours?|hrs?|days?|weeks?)\\b'));
+  if(m)return now-numOf(m[1])*unit(m[2]);
+  let day=0,hour=null,min=0,part=null;
+  if(/\b(last night|yesterday)\b/.test(s))day=-1;
+  const W=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'], wd=s.match(/\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/);
+  if(wd){let diff=(new Date(now).getDay()-W.indexOf(wd[1])+7)%7;if(diff===0)diff=7;day=-diff}
+  const PART={morning:8,afternoon:14,evening:19,tonight:19,night:21,noon:12,midnight:0,lunch:12,bedtime:21,dinner:18,breakfast:8};
+  if(/\blast night\b/.test(s))part='night';else{const pm=s.match(/\b(morning|afternoon|evening|tonight|night|noon|midnight|lunch|lunchtime|bedtime|dinner|breakfast)\b/);if(pm)part=pm[1].replace('lunchtime','lunch')}
+  const cm=s.match(/\b(?:at|since|around|about|by|from|after|starting at|started at|began at)\s+(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)?(?![\d.:])/)||s.match(/\b(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)(?![a-z])/)||s.match(/\b(\d{1,2}):(\d{2})()\b/);
+  if(cm&&+cm[1]<=23&&+(cm[2]||0)<=59){hour=+cm[1];min=+(cm[2]||0);const ap=(cm[3]||'').replace(/\./g,'');
+    if(ap==='pm'&&hour<12)hour+=12;else if(ap==='am'&&hour===12)hour=0;
+    else if(!ap&&hour<=12){
+      if(part&&['afternoon','evening','tonight','night','dinner','bedtime'].includes(part)&&hour<12)hour+=12;
+      else if(!part||!['morning','breakfast'].includes(part)){
+        if(day===0){const n=new Date(now),nowH=n.getHours()+n.getMinutes()/60,pmH=hour===12?12:hour+12,amH=hour===12?0:hour;hour=pmH+min/60<=nowH?pmH:(amH+min/60<=nowH?amH:pmH)}
+        else if(hour<7)hour+=12}}}
+  if(hour==null&&part!=null)hour=PART[part];
+  if(day===0&&hour==null)return null;
+  const d=new Date(now);d.setDate(d.getDate()+day);d.setHours(hour??12,hour==null?0:min,0,0);
+  let t=d.getTime();if(t>now+5*6e4&&day===0)t-=D;return t;
+}
+function parseSev(s){
+  let m=s.match(/\b(\d+(?:\.\d+)?)\s*(?:out of|\/)\s*10\b/);if(m)return Math.min(5,Math.max(1,Math.round(+m[1]/2)));
+  m=s.match(/\b([1-5])\s*(?:out of|\/)\s*5\b/);if(m)return +m[1];
+  if(/\bnot (?:that |too |so |very )?bad\b/.test(s))return 2;
+  if(/\b(excruciating|unbearable|worst|terrible|awful|horrible|severe|horrendous)\b/.test(s))return 5;
+  if(/\b(really bad|very bad|pretty bad|so bad|bad|intense|rough|killing)\b/.test(s))return 4;
+  if(/\b(moderate|medium|so so|so-so|noticeable)\b/.test(s))return 3;
+  if(/\b(mild|slight|slightly|a little|a bit|minor|barely)\b/.test(s))return 1;
+  return null;
+}
+const UNITRE='(mg|milligrams?|mcg|ml|milliliters?|cc|tablets?|tabs?|pills?|capsules?|caps?|puffs?|cups?|mugs?|glass(?:es)?|teaspoons?|tsp|tablespoons?|tbsp|drops?|units?|doses?|sprays?|spoonfuls?)';
+const UNITN={milligram:'mg',milligrams:'mg',milliliter:'ml',milliliters:'ml',cc:'ml',tab:'tablet',tabs:'tablet',cap:'capsule',caps:'capsule',teaspoon:'tsp',teaspoons:'tsp',tablespoon:'tbsp',tablespoons:'tbsp',mug:'cup',mugs:'cup',glasses:'glass',spoonfuls:'spoonful'};
+function parseAmt(cl,tr){
+  let m=cl.match(new RegExp('\\b'+NUMRE+'\\s*'+UNITRE+'(?![a-z])'));
+  if(m){const n=numOf(m[1]);let u=m[2].toLowerCase();u=UNITN[u]||u.replace(/s$/,'');if(['tablet','pill','capsule','puff','cup','drop','unit','dose','spray','spoonful'].includes(u)&&n!==1)u+='s';if(u==='glass'&&n!==1)u='glasses';return `${n} ${u}`}
+  m=cl.match(/\b(\d{2,4})\b/);if(m&&tr?.amt){const u=tr.amt.replace(/^[\d.\s]+/,'').trim();if(u)return `${m[1]} ${u}`}
+  return tr?.amt||'';
+}
+const FILL=new Set("i i'm im me my mine she she's shes he he's hes her his him we us our they them their it its it's is are was were be been being am have has had having do does did get got getting go going went the a an and or but so then also too very really pretty just still again today now this that these those some any of at in on for to from since around about by with up down out off over after before when while because as like feel feels feeling felt started starting start began begin took take taken taking gave give giving kind sort bit little lot much more less few couple hour hours minute minutes day days week weeks ago morning afternoon evening night tonight yesterday last noon pm o'clock okay well yeah yes all um uh hmm right left side kinda sorta seems seemed think thought maybe probably bad worse better pretty mild severe out of".split(' '));
+let SAY={text:'',who:null,items:[],un:[],skip:new Set()};
+const sig=x=>[x.type,x.p,x.t||'',x.ref||'',x.text||''].join('|');
+function sayParse(text,defP){
+  const now=Date.now(),items=[],un=[],PH=sayPhrases(),seen=new Set(),lastIll={};
+  const symId=n=>S.lib.sym.find(x=>x.name===n)?.id;
+  const push=x=>{const k=sig(x);if(seen.has(k))return false;seen.add(k);items.push(x);return true};
+  let curP=defP;
+  const sents=String(text).split(/(?<=[.!?])\s+|\n+/).map(x=>x.trim()).filter(Boolean);
+  for(const orig of sents){
+    let s=' '+orig.toLowerCase().replace(/[’‘]/g,"'").replace(/[“”"]/g,' ')+' ';
+    const i0=items.length; let any=false, qText=null;
+    const qm=s.match(/\b(?:ask(?:ing)?|remind (?:me|us|her|him) to ask|question for|need to ask|want to ask|wanna ask|should ask)\b/);
+    if(qm){qText=orig.slice(Math.max(0,qm.index+qm[0].length-1)).trim();s=s.slice(0,qm.index)+' '}
+    const ms=[];let masked=s;
+    for(const P of PH){const re=new RegExp('(?<![a-z0-9])'+reEsc(P.ph)+'(?![a-z0-9])','g');let m;while((m=re.exec(masked))){ms.push({...P,i:m.index,j:m.index+m[0].length});masked=masked.slice(0,m.index)+' '.repeat(m[0].length)+masked.slice(m.index+m[0].length)}}
+    const seps=[0],sre=/,|;| and | then | plus | also | but /g;let sm;while((sm=sre.exec(s))){const k=sm.index;if(!ms.some(x=>k>=x.i&&k<x.j))seps.push(k)}seps.push(s.length);
+    const sentT=parseTime(s,now),sentSev=parseSev(s);
+    for(let c=0;c<seps.length-1;c++){
+      const a=seps[c],b=seps[c+1],cl=s.slice(a,b);
+      for(const p of S.people){const fn=p.name.toLowerCase().replace(/\(.*?\)/g,'').trim().split(/\s+/)[0];if(fn&&fn.length>1&&wordRe(fn).test(cl))curP=p.id}
+      const clT=parseTime(cl,now),clSev=parseSev(cl);
+      for(const m of ms.filter(x=>x.i>=a&&x.i<b).sort((x,y)=>x.i-y.i)){
+        const before=s.slice(a,m.i).trim().split(/\s+/).slice(-4).join(' '),after=s.slice(m.j,b);
+        const ending=ENDB.test(before)||ENDA.test(after)||/\banymore\b/.test(after);
+        if(!ending&&NEG.test(before))continue;
+        if(m.k==='sym'){const open=S.sy.find(x=>x.p===curP&&x.t===m.id&&!x.end);
+          if(ending){if(open)any=push({type:'end',kind:'sy',ref:open.id,p:curP,t:m.id,time:clT??now,tl:'Ended'})||any}
+          else if(open)any=push({type:'still',ref:open.id,p:curP,t:m.id})||any;
+          else{const it={type:'sym',p:curP,t:m.id,time:clT??sentT??now,tl:'Started',sev:clSev??sentSev,note:''};
+            const lm=s.match(new RegExp('\\blast(?:ed|ing)? (?:about |for |maybe |around )?(?:a )?'+NUMRE+' (minutes?|mins?|hours?|hrs?|days?)'));if(lm)it.dur=numOf(lm[1])*(/^m/.test(lm[2])?6e4:/^h/.test(lm[2])?H:D);
+            if(m.id===symId('Fever')){const tm=s.match(/\b(9[5-9]|10[0-8])(?:\.\d)?\b/);if(tm)it.note='Temperature '+tm[0]}
+            any=push(it)||any}}
+        else if(m.k==='trt'){if(!ending)any=push({type:'dose',p:curP,t:m.id,amt:parseAmt(cl,lib('trt',m.id)),time:clT??now,tl:'When',note:''})||any}
+        else if(m.k==='cond'){const kind=lib('cond',m.id)?.kind,open=S.ev.find(x=>x.p===curP&&x.t===m.id&&!x.end);
+          if(ending){if(open)any=push({type:'end',kind:'ev',ref:open.id,p:curP,t:m.id,time:clT??now,tl:'Ended'})||any;continue}
+          if(kind==='stage'&&!/\b(started|starting|began|begin|is|am|are|got|just|now|found out)\b/.test(before))continue;
+          if(open){if(kind==='illness')lastIll[curP]='E:'+open.id;any=true;continue}
+          const key='k'+items.length;if(push({type:'ev',p:curP,t:m.id,time:clT??sentT??now,tl:'Started',key,note:''})){any=true;if(kind==='illness')lastIll[curP]=key}}
+      }
+    }
+    if(/\b(had the baby|baby (?:is here|came|arrived|was born)|gave birth|delivered)\b/.test(s)){const open=S.ev.find(x=>x.p===curP&&nm('cond',x.t)==='Pregnancy'&&!x.end);if(open)any=push({type:'end',kind:'ev',ref:open.id,p:curP,t:open.t,time:sentT??now,tl:'Ended'})||any}
+    if(qText){let doc=null;
+      for(const d of S.lib.doc){const toks=[...d.name.toLowerCase().replace(/\(.*?\)/g,'').replace(/\bdr\b\.?/g,'').split(/[^a-z]+/).filter(w=>w.length>2),...(d.spec?[d.spec.toLowerCase()]:[])];if(toks.some(w=>wordRe(w).test(qText))){doc=d.id;break}}
+      let t=qText.replace(/^(?:the |her |his |my |our |a |your )?(?:doctor|doc|dr\.?\s*[a-z]+|[a-z-]*(?:ist|ian)|ob|ob-?gyn|gyn|nurse|np|pa)\b,?\s*/i,'').replace(/[.!\s]+$/,'').trim();
+      if(t.split(/\s+/).length>=2){t=t[0].toUpperCase()+t.slice(1);if(!/\?$/.test(t))t+='?';any=push({type:'q',p:curP,doc,text:t})||any}}
+    const rest=masked.replace(/\d+(?:[.:]\d+)?/g,' ').split(/[^a-z']+/).filter(w=>w.length>2&&!FILL.has(w)&&!S.people.some(p=>p.name.toLowerCase().startsWith(w))&&!/^(sunday|monday|tuesday|wednesday|thursday|friday|saturday|mg|milligrams?|cups?|tablets?|pills?|puffs?)$/.test(w));
+    if(!qText&&rest.length>=3){const tg=items.slice(i0).filter(x=>['sym','dose','ev'].includes(x.type));const syms=tg.filter(x=>x.type==='sym');(syms.length?syms:tg.slice(0,1)).forEach(x=>x.note=(x.note?x.note+'. ':'')+orig)}
+    if(!any)un.push(orig);
+  }
+  items.forEach(x=>{if(x.type==='sym'&&lastIll[x.p])x.link=lastIll[x.p]});
+  return {items:items.filter(x=>!SAY.skip.has(sig(x))&&!(x.type==='still'&&SAY.skip.has('pt|'+x.p+'|'+x.t))),un};
+}
+function sayLabel(x){
+  const who=pName(x.p);
+  if(x.type==='sym')return `${who}: ${nm('sym',x.t)}${x.dur?', lasted '+dur(x.dur):''}${x.sev?', severity '+x.sev:''}${x.link?', part of '+(x.link.startsWith('E:')?nm('cond',S.ev.find(e=>e.id===x.link.slice(2))?.t):nm('cond',SAY.items.find(i=>i.key===x.link)?.t)):''}${x.note?' (with a note)':''}`;
+  if(x.type==='still'){const r=S.sy.find(s=>s.id===x.ref);return `${who}: ${nm('sym',x.t)} is still going (since ${r?fD(r.start):'earlier'})`}
+  if(x.type==='end'){const r=(x.kind==='ev'?S.ev:S.sy).find(s=>s.id===x.ref);return `${who}: ${x.kind==='ev'?nm('cond',x.t):nm('sym',x.t)} ended (started ${r?fD(r.start):'earlier'})`}
+  if(x.type==='dose')return `${who}: took ${nm('trt',x.t)}${x.amt?' '+x.amt:''}`;
+  if(x.type==='ev'){const k=lib('cond',x.t)?.kind;return `${who}: ${k==='stage'?'life stage':'sickness'} ${nm('cond',x.t)} started`}
+  if(x.type==='q')return `${who}: question${x.doc?' for '+nm('doc',x.doc):''}: ${x.text}`;
+  return '';
+}
+function saySheet(text){
+  if(!S.people.length)return needPeople();
+  if(text!=null){SAY.text=text;SAY.skip=new Set()}
+  openSheet('Say it',`${whoHTML(SAY.who&&person(SAY.who)?SAY.who:defWho())}
+    <div class="field"><label for="say-t">What happened?</label><textarea id="say-t" rows="4" placeholder="Tap the microphone on the keyboard and talk. For example: Headache since 2, pretty bad. Took 400 of ibuprofen.">${esc(SAY.text)}</textarea>
+    <p class="meta">Short sentences work best. Use the names on your lists, and say a person's name to switch who it's for.</p></div>
+    <div id="say-out"></div>
+    <div class="actions"><button type="button" class="btn ghost" id="say-clear">Clear</button><button type="button" class="btn" id="say-save" disabled>Save</button></div>`,
+  panel=>{
+    const ta=$('#say-t',panel);let t=null;
+    const run=()=>{SAY.text=ta.value;SAY.who=picked('who')[0];const r=sayParse(SAY.text,SAY.who);SAY.items=r.items;SAY.un=r.un;drawSay(panel)};
+    ta.addEventListener('input',()=>{clearTimeout(t);t=setTimeout(run,350)});
+    panel.addEventListener('pick',e=>{if(e.detail.group==='who')run()});
+    $('#say-clear',panel).addEventListener('click',()=>{ta.value='';SAY.skip=new Set();run();ta.focus()});
+    panel.addEventListener('click',e=>{const b=e.target.closest('[data-saymore]');if(!b)return;const x=SAY.items[+b.dataset.saymore];if(!x)return;
+      const after=()=>{SAY.skip.add(sig(x));SAY.skip.add('pt|'+x.p+'|'+x.t);saySheet()}, el=$('#say-d'+b.dataset.saymore,panel), time=el&&toIn(x.time)!==el.value?fromIn(el.value):x.time;
+      if(x.type==='sym')symSheet({_draft:1,_after:after,p:x.p,t:x.t,start:time,end:x.dur?time+x.dur:null,sev:x.sev,note:x.note,e:x.link?.startsWith('E:')?x.link.slice(2):null});
+      if(x.type==='dose')doseSheet({_draft:1,_after:after,p:x.p,t:x.t,amt:x.amt,at:time,note:x.note});
+      if(x.type==='ev')evSheet({_draft:1,_after:after,p:x.p,t:x.t,start:time,note:x.note});
+      if(x.type==='q')qSheet({_draft:1,_after:after,p:x.p,doc:x.doc,text:x.text});
+    });
+    $('#say-save',panel).addEventListener('click',()=>sayApply(panel));
+    run(); if(!SAY.text)setTimeout(()=>ta.focus(),60);
+  });
+}
+function drawSay(panel){
+  const it=SAY.items,o=$('#say-out',panel);
+  o.innerHTML=(it.length?`<span class="lab">Here's what I heard</span>${it.map((x,i)=>`<div class="sayi"><label class="tog"><input type="checkbox" id="say-c${i}" checked><span>${esc(sayLabel(x))}</span></label>
+      ${x.time!=null?`<div class="newrow" style="margin-top:4px"><label class="meta" for="say-d${i}" style="align-self:center;min-width:4.5em">${x.tl}</label><input type="datetime-local" id="say-d${i}" value="${toIn(x.time)}"></div>`:''}
+      ${['sym','dose','ev','q'].includes(x.type)?`<button type="button" class="linkb" data-saymore="${i}">Change details</button>`:''}</div>`).join('')}`
+    :(SAY.text.trim()?'<p class="meta">Nothing to log yet. Try words from your lists, like “cough since this morning” or “had a cup of tea”.</p>':''))
+    +(SAY.un.length?`<div class="flag">Didn’t find anything to log in ${SAY.un.map(u=>'“'+esc(u)+'”').join(', ')}. Try rewording it, or tap Change details on an item to add it as a note.</div>`:'');
+  const b=$('#say-save',panel);b.textContent=it.length?`Save ${plural(it.length,'thing')}`:'Save';b.disabled=!it.length;
+}
+function sayApply(panel){
+  const now=Date.now(),keys={},made=[];let n=0;
+  const tOf=(x,i)=>{const el=$('#say-d'+i,panel);return el&&toIn(x.time)!==el.value?fromIn(el.value):x.time};
+  const on=i=>$('#say-c'+i,panel)?.checked;
+  SAY.items.forEach((x,i)=>{if(!on(i)||x.type!=='ev')return;const r={id:uid(),p:x.p,t:x.t,start:tOf(x,i),end:null,note:x.note||''};S.ev.push(r);keys[x.key]=r.id;n++});
+  SAY.items.forEach((x,i)=>{if(!on(i))return;const time=tOf(x,i);
+    if(x.type==='sym'){const e=x.link?(x.link.startsWith('E:')?x.link.slice(2):keys[x.link]||null):null;const r={id:uid(),p:x.p,t:x.t,start:time,end:x.dur?time+x.dur:null,sev:x.sev||null,e,note:x.note||'',at:now,photos:[]};S.sy.push(r);made.push(r);n++}
+    if(x.type==='dose'){const r={id:uid(),p:x.p,t:x.t,amt:x.amt,at:time,note:x.note||''};S.dz.push(r);grabLoc(r);n++}
+    if(x.type==='end'){const r=(x.kind==='ev'?S.ev:S.sy).find(s=>s.id===x.ref);if(r){r.end=Math.max(time,r.start);n++}}
+    if(x.type==='still'){const r=S.sy.find(s=>s.id===x.ref);if(r){r.chk=now;n++}}
+    if(x.type==='q'){S.qs.push({id:uid(),p:x.p,doc:x.doc||null,text:x.text,at:now,ans:'',ansAt:null,visit:null});n++}
+  });
+  save();SAY={text:'',who:null,items:[],un:[],skip:new Set()};closeSheet();render();
+  made.forEach(grabLoc);const h=made.flatMap(r=>hints(r).slice(0,1).map(x=>nm('sym',r.t)+' '+x));
+  toast(`Saved ${plural(n,'thing')}.`+(h.length?' '+h[0][0].toUpperCase()+h[0].slice(1)+'.':''),6000);
+}
+/* ---------- visit recordings: instructions for Claude, and reading the pasted notes back in ---------- */
+function visitPrompt(qs,docName){return `Below is a transcript of a doctor visit${docName?' with '+docName:''}. Please write visit notes in exactly this plain-text format:
+
+${qs.length?qs.map((q,i)=>`${i+1}. ${q.text}\nAnswer: (what the doctor said about this, or "Not discussed")`).join('\n'):'(No questions this time.)'}
+
+Other notes: (anything else important: diagnoses, test results, medicine changes, instructions)
+Next steps: (follow-ups, tests, appointments)
+To ask next time: (one question per line, or "None")
+
+Transcript:
+`}
+function parseVisitPaste(txt,qids){
+  const out={ans:{},notes:[],next:[]};let cur=null,sec=null,extra=null;
+  const add=(sc,t)=>{t=t.replace(/^(?:[-•*]|\d+[.)])\s*/,'').replace(/\*\*/g,'').trim();if(!t||/^(none|n\/a)\.?$/i.test(t))return;if(sc==='ask')out.next.push(t);else if(sc==='steps')out.notes.push('Next step: '+t);else out.notes.push(t)};
+  for(const raw of String(txt).replace(/\r/g,'').split('\n')){const l=raw.replace(/\*\*/g,'').trim();if(!l)continue;let m;
+    if(sec!=='ask'&&(m=l.match(/^(\d+)[.)]\s*(.*)$/))){if(+m[1]>=1&&+m[1]<=qids.length){cur=qids[+m[1]-1];sec='q';extra=null;const am=m[2].match(/answer\s*[:\-]\s*(.*)$/i);if(am)out.ans[cur]=am[1];continue}
+      if(sec==null||sec==='q'||sec==='x'){cur=null;sec='x';extra=m[2];continue}}
+    if((m=l.match(/^answer\s*[:\-]\s*(.*)$/i))){if(cur){out.ans[cur]=m[1];continue}if(extra){if(!/^not discussed/i.test(m[1]))out.notes.push(extra+' — '+m[1]);extra=null;continue}}
+    if(sec==null&&/:\s*$/.test(l))continue;
+    if((m=l.match(/^(other notes|notes|next steps|to ask next time|questions for next time)\s*:\s*(.*)$/i))){sec=/ask|questions/i.test(m[1])?'ask':/next steps/i.test(m[1])?'steps':'notes';cur=null;add(sec,m[2]);continue}
+    if(sec==='q'&&cur&&out.ans[cur]!=null){out.ans[cur]+=' '+l;continue}
+    add(sec==='q'?'notes':(sec||'notes'),l);
+  }
+  Object.keys(out.ans).forEach(k=>{if(/^not discussed\.?$/i.test(out.ans[k].trim()))delete out.ans[k]});
+  return out;
+}
+/* ---------- Ask tab: own history first, then a summary to paste into Claude, call list and trusted sources ---------- */
+const SOURCES=[['National MS Society','https://www.nationalmssociety.org','MS symptoms, relapses and treatments'],['MedlinePlus','https://medlineplus.gov','plain-language information on symptoms, conditions and medicines, from the U.S. National Library of Medicine'],['ACOG for patients','https://www.acog.org/womens-health','pregnancy, birth and breastfeeding, from the American College of Obstetricians and Gynecologists'],['HealthyChildren.org','https://www.healthychildren.org',"kids' symptoms, illnesses and vaccines, from the American Academy of Pediatrics"]];
+function topSyms(p,n){const c={};S.sy.forEach(s=>{if(s.p===p)c[s.t]=(c[s.t]||0)+1});return Object.entries(c).sort((a,b)=>b[1]-a[1]).slice(0,n).map(x=>x[0]).filter(t=>lib('sym',t))}
+function askMatch(q){const s=' '+q.toLowerCase()+' ',out=[];for(const P of sayPhrases()){if(P.k==='sym'&&!out.includes(P.id)&&wordRe(P.ph).test(s))out.push(P.id)}
+  const w=q.toLowerCase().trim();if(!out.length&&w.length>=3)S.lib.sym.forEach(x=>{if(x.name.toLowerCase().startsWith(w))out.push(x.id)});return out.slice(0,3)}
+function symHistory(p,t){
+  const now=Date.now(),L=S.sy.filter(s=>s.p===p&&s.t===t).sort((a,b)=>b.start-a.start);if(!L.length)return null;
+  const ended=L.filter(s=>s.end),durs=ended.map(s=>s.end-s.start).sort((a,b)=>a-b),avg=a=>a.reduce((x,s)=>x+s.end-s.start,0)/a.length;
+  const took=s=>S.dz.filter(d=>d.p===p&&!lib('trt',d.t)?.watch&&d.at>=s.start&&d.at<=(s.end||now));
+  const txC={};ended.forEach(s=>new Set(took(s).map(d=>d.t)).forEach(id=>txC[id]=(txC[id]||0)+1));
+  const helped=Object.entries(txC).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([id])=>{const w=ended.filter(s=>took(s).some(d=>d.t===id)),wo=ended.filter(s=>!took(s).some(d=>d.t===id));return{id,w:avg(w),wn:w.length,wo:wo.length?avg(wo):null,won:wo.length}}).filter(x=>x.won);
+  const wd=S.set.watchDays*D,wt=s=>S.dz.filter(d=>d.p===p&&lib('trt',d.t)?.watch&&d.at<=s.start&&s.start-d.at<=wd);
+  const afterW=L.filter(s=>wt(s).length),wNames=[...new Set(afterW.flatMap(s=>wt(s).map(d=>nm('trt',d.t))))];
+  const seas={};L.forEach(s=>{const z=SEASONS[new Date(s.start).getMonth()];seas[z]=(seas[z]||0)+1});const topS=Object.entries(seas).sort((a,b)=>b[1]-a[1])[0];
+  const evs={};L.forEach(s=>{const e=s.e&&S.ev.find(x=>x.id===s.e);if(e)evs[e.t]=(evs[e.t]||0)+1});
+  const sev=L.filter(s=>s.sev).map(s=>s.sev);
+  return{L,n:L.length,yr:L.filter(s=>s.start>=now-365*D).length,last:L[0],med:durs.length?durs[Math.floor(durs.length/2)]:null,longest:durs.length?durs[durs.length-1]:null,ended:ended.length,noTx:ended.filter(s=>!took(s).length).length,helped,afterW:afterW.length,wNames,topS,evs,sev:sev.length?sev.reduce((a,b)=>a+b,0)/sev.length:null,open:L.find(s=>!s.end)};
+}
+function histLines(p,t){
+  const h=symHistory(p,t);if(!h)return null;const L=[];
+  L.push(`Logged ${plural(h.n,'time')}${h.yr!==h.n?` (${h.yr} in the last year)`:''}. ${h.open?`Going on now, since ${fD(h.open.start)}.`:`Last time: ${fD(h.last.start)}${h.last.end?', lasted '+dur(h.last.end-h.last.start):''}.`}`);
+  if(h.med!=null)L.push(`Usually lasts about ${dur(h.med)}${h.ended>1?`; the longest was ${dur(h.longest)}`:''}.`);
+  if(h.ended)L.push(`Went away with no medicine or remedy logged ${h.noTx} of ${h.ended} times.`);
+  h.helped.forEach(x=>L.push(`With ${nm('trt',x.id).toLowerCase()}, it lasted ${dur(x.w)} on average (${plural(x.wn,'time')}), compared with ${dur(x.wo)} without it (${plural(x.won,'time')}).`));
+  if(h.afterW)L.push(`${h.afterW} of ${h.n} started within ${S.set.watchDays} days after ${h.wNames.join(' or ')}.`);
+  if(h.n>=3&&h.topS&&h.topS[1]>=2&&h.topS[1]/h.n>=.5)L.push(`Most often in ${h.topS[0].toLowerCase()} (${h.topS[1]} of ${h.n}).`);
+  const ev=Object.entries(h.evs).sort((a,b)=>b[1]-a[1]);if(ev.length)L.push(`Has been part of: ${ev.map(([t,n])=>nm('cond',t)+(n>1?` (${n})`:'')).join(', ')}.`);
+  if(h.sev)L.push(`Average severity ${pad0(h.sev)} of 5.`);
+  return L;
+}
+function askResults(){
+  const A=ui.ask,q=A.q.trim();if(!q)return '<p class="meta mt">Tap a symptom above or type one to see '+esc(pName(A.p))+'’s own history with it first.</p>';
+  const ts=askMatch(q);let html='';
+  ts.forEach(t=>{const L=histLines(A.p,t);const docs=similar(nm('sym',t),A.p).filter(x=>x.q.ans).slice(0,2);
+    html+=`<div class="hist1"><h4>${esc(nm('sym',t))}</h4>${L?`<ul class="pat">${L.map(l=>`<li>${esc(l)}</li>`).join('')}</ul>`:`<p class="meta">No history of this for ${esc(pName(A.p))} yet.</p>`}${docs.length?`<span class="lab mt">What the doctor said before</span>${docs.map(x=>`<div class="mt">${qaHTML(x.q,true)}</div>`).join('')}`:''}</div>`});
+  if(!ts.length){const docs=similar(q,A.p).filter(x=>x.q.ans).slice(0,3);html=`<p class="meta mt">That isn’t a symptom on your lists yet.${docs.length?' Here’s what the doctor said about similar questions:':' You can ask Claude below, or save it for the doctor.'}</p>${docs.map(x=>`<div class="mt">${qaHTML(x.q,true)}</div>`).join('')}`}
+  return html;
+}
+function askSummary(){
+  const A=ui.ask,p=A.p,P=person(p),now=Date.now(),inc=A.inc,L=[];
+  L.push(`Please help me with a health question${P?' about '+P.name:''}, using the background below from our family health log. Answer calmly and briefly: what is most likely going on, what can be done at home, what would be a reason to call the doctor today, and what would be a reason to call 911 or go to the ER. I know you aren't a replacement for the doctor; help me understand and decide what to do next.`,'','Question: '+((A.text||A.q).trim()||'(type the question here)'),'','Background:');
+  if(P?.info)L.push(`About ${P.name}: ${P.info}`);
+  if(inc.cond){const op=S.ev.filter(e=>e.p===p&&!e.end),k=e=>lib('cond',e.t)?.kind;
+    const on=op.filter(e=>k(e)==='ongoing'),st=op.filter(e=>k(e)==='stage'),il=op.filter(e=>k(e)==='illness');
+    if(on.length)L.push('Ongoing conditions: '+on.map(e=>nm('cond',e.t)).join(', ')+'.');
+    if(st.length)L.push('Right now: '+st.map(e=>`${nm('cond',e.t)} (logged since ${fD(e.start)})`).join(', ')+'.');
+    if(il.length)L.push('Sick right now with: '+il.map(e=>`${nm('cond',e.t)} (since ${fD(e.start)})`).join(', ')+'.')}
+  if(inc.sym){const ss=S.sy.filter(s=>s.p===p&&(s.end||now)>=now-30*D).sort((a,b)=>a.start-b.start).slice(-25);
+    if(ss.length){L.push('Symptoms in the last 30 days:');ss.forEach(s=>L.push(`- ${nm('sym',s.t)}: ${fDT(s.start)}${s.end?' to '+fDT(s.end)+' ('+dur(s.end-s.start)+')':', still going'}${s.sev?', severity '+s.sev+' of 5':''}${s.note?'. Note: '+s.note:''}`))}else L.push('No symptoms logged in the last 30 days.')}
+  if(inc.dz){const g={};S.dz.filter(d=>d.p===p&&d.at>=now-30*D&&!lib('trt',d.t)?.watch).forEach(d=>(g[d.t]=g[d.t]||[]).push(d));
+    const e=Object.entries(g);if(e.length){L.push('Medicines and remedies in the last 30 days:');e.forEach(([t,l])=>L.push(`- ${nm('trt',t)}${l[0].amt?' '+l[0].amt:''}: ${plural(l.length,'time')}, last ${fDT(Math.max(...l.map(d=>d.at)))}`))}}
+  if(inc.watch){const g={};S.dz.filter(d=>d.p===p&&d.at>=now-365*D&&lib('trt',d.t)?.watch).forEach(d=>(g[d.t]=g[d.t]||[]).push(d.at));
+    const e=Object.entries(g);if(e.length){L.push('Infusions and vaccines in the last year:');e.forEach(([t,l])=>L.push(`- ${nm('trt',t)}: ${l.sort((a,b)=>a-b).map(fD).join(', ')}`))}}
+  if(inc.hist){const ts=askMatch(A.q||A.text||'');ts.forEach(t=>{const h=histLines(p,t);if(h)L.push(`History of ${nm('sym',t).toLowerCase()}: `+h.join(' '))})}
+  if(inc.docs){const qa=S.qs.filter(q=>q.p===p&&q.ans).sort((a,b)=>(b.ansAt||0)-(a.ansAt||0)).slice(0,5);if(qa.length){L.push('Recent answers from our doctors:');qa.forEach(q=>L.push(`- ${q.text} Answer${q.doc?' from '+nm('doc',q.doc).replace(/\s*\(.*?\)/,''):''}: ${q.ans}`))}}
+  return L.join('\n');
+}
+function askPrev(){const el=$('#ask-prev');if(el)el.textContent=askSummary()}
+const INC=[['cond','Conditions, life stages and current sicknesses'],['sym','Symptoms in the last 30 days, with notes'],['dz','Medicines and remedies in the last 30 days'],['watch','Infusions and vaccines in the last year'],['hist','History of the symptom you asked about'],['docs','Recent answers from the doctors']];
+function vAsk(){
+  if(!S.people.length)return '<div class="card"><p class="empty">Add people first.</p></div>';
+  const A=ui.ask;if(!A.p||!person(A.p))A.p=S.active!=='all'?S.active:S.people[0].id;
+  const top=topSyms(A.p,8),U=S.ask||{nums:[],advice:'',portal:''},tel=n=>esc(String(n).replace(/[^\d+]/g,''));
+  return `${S.people.length>1?segHTML('askp',S.people.map(p=>[p.id,p.name]),A.p):''}
+  <div class="card"><h3>What’s going on?</h3>
+    <div class="field" style="margin-top:4px"><input type="search" id="ask-q" placeholder="Type a symptom or a question" value="${esc(A.q)}" aria-label="Symptom or question"></div>
+    ${top.length?`<div class="chips">${top.map(t=>`<button class="chip" data-askchip="${esc(nm('sym',t))}">${esc(nm('sym',t))}</button>`).join('')}</div>`:''}
+    <div id="ask-res">${askResults()}</div></div>
+  <div class="card"><h3>When to call right away</h3>
+    <div class="calls"><a class="btn callb" href="tel:911"><b>Emergency</b><small>911</small></a>${S.lib.doc.filter(d=>d.phone).map(d=>`<a class="btn ghost callb" href="tel:${tel(d.phone)}"><b>${esc(d.spec||d.name)}</b><small>${esc(d.spec?d.name+' · ':'')}${esc(d.phone)}</small></a>`).join('')}${U.nums.map(n=>`<a class="btn ghost callb" href="tel:${tel(n.num)}"><b>${esc(n.name)}</b><small>${esc(n.num)}</small></a>`).join('')}</div>
+    ${U.advice?`<p class="mt"><b>Our doctors said to call right away if:</b></p><p style="white-space:pre-line">${esc(U.advice)}</p>`:'<p class="meta mt">Ask her doctors what should make you call right away, then add their advice and phone numbers here.</p>'}
+    <div class="btns"><button class="btn sm ghost" id="ask-urgent">Add or edit numbers and advice</button></div></div>
+  <div class="card"><h3>Ask Claude with ${esc(pName(A.p))}’s info</h3>
+    <p class="meta">Copies the question with a short summary of ${esc(pName(A.p))}’s health details, so the answer fits ${esc(pName(A.p))} and not just anyone. Paste it into the free Claude app. You can check exactly what’s shared below.</p>
+    <div class="field"><label for="ask-text">Question</label><textarea id="ask-text" rows="3" placeholder="For example: I’ve had a headache since yesterday afternoon. Should I be worried?">${esc(A.text)}</textarea></div>
+    <span class="lab">Include</span>${INC.map(([k,l])=>`<label class="tog"><input type="checkbox" data-inc="${k}" ${A.inc[k]?'checked':''}> ${l}</label>`).join('')}
+    <details class="mt"><summary>See what will be shared</summary><pre id="ask-prev" class="prev"></pre></details>
+    <div class="btns"><button class="btn" id="ask-copy">Copy for Claude</button><a class="btn ghost" href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude</a></div>
+    <textarea id="ask-fallback" rows="6" class="mt" hidden aria-label="Text to copy"></textarea>
+    <p class="meta mt">Claude can explain things and help decide what to do next, but it isn’t a doctor. For anything on the call-right-away list, call instead.</p></div>
+  <div class="card"><h3>Not urgent? Save it for the doctor</h3><p class="meta">The question goes on the Doctor tab and into the next visit report, so it gets a real answer.</p><div class="btns"><button class="btn ghost" id="ask-save">Save as a question for the doctor</button></div></div>
+  <div class="card"><h3>Trusted sources</h3>${U.portal?`<div class="row"><div class="m"><a href="${esc(U.portal)}" target="_blank" rel="noopener"><b>Patient portal</b></a><span class="meta">Messages, test results and appointments</span></div></div>`:''}${SOURCES.map(([n,u,d])=>`<div class="row"><div class="m"><a href="${u}" target="_blank" rel="noopener"><b>${n}</b></a><span class="meta">${d}</span></div></div>`).join('')}</div>`;
+}
+const telOf=n=>String(n||'').replace(/[^\d+]/g,'');
+const docPhone=id=>lib('doc',id)?.phone||'';
+function urgentSheet(){
+  const U=S.ask||{nums:[],advice:'',portal:''};let rows=U.nums.map(n=>({...n}));
+  const PRE=[['Neurologist',''],['OB',''],['Pediatrician',''],['Primary care',''],['Nurse line',''],['Pharmacy',''],['Poison Control','1-800-222-1222']];
+  openSheet('Important numbers',`<p class="meta">911 is always shown. Add the numbers you’d want in a hurry. They show on the Ask tab, ready to tap and call.</p>
+    ${S.lib.doc.length?`<span class="lab">Doctors on your list</span>${S.lib.doc.map(d=>`<div class="newrow"><label for="ud-${esc(d.id)}" style="flex:1 1 140px;align-self:center;font-weight:600">${esc(d.name)}${d.spec?` <span class="meta">${esc(d.spec)}</span>`:''}</label><input type="tel" id="ud-${esc(d.id)}" value="${esc(d.phone)}" placeholder="Phone number"></div>`).join('')}`:''}
+    <span class="lab" style="margin-top:14px">Other numbers</span><div id="u-rows"></div>
+    <div class="field"><span class="lab">Quick add</span><div class="chips">${PRE.map(([n,num])=>`<button type="button" class="chip" data-pre="${esc(n)}" data-num="${esc(num)}">+ ${esc(n)}</button>`).join('')}<button type="button" class="chip add" id="u-more">+ Other</button></div></div>
+    <div class="field"><label for="u-adv">Call right away if (in the doctors’ words)</label><textarea id="u-adv" rows="5" placeholder="Write down what each doctor said to watch for">${esc(U.advice)}</textarea></div>
+    <div class="field"><label for="u-portal">Patient portal link (optional)</label><input type="text" id="u-portal" value="${esc(U.portal)}" placeholder="https://" inputmode="url"></div>
+    <div class="actions"><button type="button" class="btn" id="f-save">Save</button></div>`,
+  panel=>{
+    const read=()=>{rows=rows.map((r,i)=>({name:$('#u-name'+i,panel)?.value??r.name,num:$('#u-num'+i,panel)?.value??r.num}))};
+    const draw=()=>{$('#u-rows',panel).innerHTML=rows.length?rows.map((n,i)=>`<div class="newrow"><input type="text" id="u-name${i}" value="${esc(n.name)}" placeholder="Who, like OB nurse line" aria-label="Who"><input type="tel" id="u-num${i}" value="${esc(n.num)}" placeholder="Phone number" aria-label="Phone number"><button type="button" class="btn sm ghost danger" data-urm="${i}">Remove</button></div>`).join(''):'<p class="meta">None yet. Use Quick add below.</p>'};
+    draw();
+    panel.addEventListener('click',e=>{
+      const pr=e.target.closest('[data-pre]');if(pr){read();rows.push({name:pr.dataset.pre,num:pr.dataset.num});draw();$('#u-num'+(rows.length-1),panel)?.focus();return}
+      if(e.target.id==='u-more'){read();rows.push({name:'',num:''});draw();$('#u-name'+(rows.length-1),panel)?.focus();return}
+      const rm=e.target.closest('[data-urm]');if(rm){read();rows.splice(+rm.dataset.urm,1);draw()}});
+    $('#f-save',panel).addEventListener('click',()=>{read();
+      S.lib.doc.forEach(d=>{const el=$('#ud-'+CSS.escape(d.id),panel);if(el)d.phone=el.value.trim()});
+      let portal=$('#u-portal',panel).value.trim();if(portal&&!/^https?:\/\//i.test(portal))portal='https://'+portal;
+      S.ask={nums:rows.filter(n=>n.num.trim()).map(n=>({name:n.name.trim()||'Call',num:n.num.trim()})),advice:$('#u-adv',panel).value.trim(),portal};
+      save();closeSheet();render();toast('Saved.')});
+  });
+}
+let askT=null;
+document.addEventListener('input',e=>{const id=e.target.id;
+  if(id==='ask-q'){clearTimeout(askT);askT=setTimeout(()=>{ui.ask.q=e.target.value;if(!ui.ask.touched){ui.ask.text='';}const r=$('#ask-res');if(r)r.innerHTML=askResults();askPrev()},250)}
+  if(id==='ask-text'){ui.ask.text=e.target.value;ui.ask.touched=!!e.target.value.trim();askPrev()}});
+document.addEventListener('change',e=>{const k=e.target.dataset?.inc;if(k){ui.ask.inc[k]=e.target.checked;askPrev()}});
+document.addEventListener('click',async e=>{if(sheet.contains(e.target))return;
+  const c=e.target.closest('[data-askchip]');if(c){const i=$('#ask-q');i.value=c.dataset.askchip;i.dispatchEvent(new Event('input',{bubbles:true}));return}
+  if(e.target.id==='ask-urgent')return urgentSheet();
+  if(e.target.id==='ask-save'){const t=(ui.ask.text||ui.ask.q).trim();return qSheet({_draft:1,p:ui.ask.p,text:t})}
+  if(e.target.id==='ask-copy'){const txt=askSummary();try{await navigator.clipboard.writeText(txt);toast('Copied. Tap Open Claude, start a new chat, and paste.',7000)}catch(_){const f=$('#ask-fallback');f.value=txt;f.hidden=false;f.select();toast('Select all of the text below and copy it.')}}
+});
+/* ---------- installing on the phone ---------- */
+const standalone=()=>navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
+function installHint(){let top=false;try{top=window.top===window}catch(_){}
+  if(!top||standalone()||!/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||localStorage.getItem('uf-hint-off'))return '';
+  return `<div class="card" id="inst"><h3>Install Underflow</h3><p>In Safari, tap the <b>Share</b> button, then <b>Add to Home Screen</b>. From then on, open Underflow from its Home Screen icon.</p><p class="meta">The Home Screen app and this Safari tab keep separate data, so log everything in the Home Screen app.</p><div class="btns"><button class="btn sm ghost" id="inst-x">Hide this</button></div></div>`}
+document.addEventListener('click',e=>{if(e.target.id==='inst-x'){try{localStorage.setItem('uf-hint-off','1')}catch(_){}$('#inst')?.remove()}});
+/* ---------- entries ---------- */
+function entries(){
+  return [
+    ...S.sy.map(r=>({k:'sy',r,t:r.start,title:nm('sym',r.t),meta:[r.end?'lasted '+dur(r.end-r.start):'still going',r.sev?'severity '+r.sev:'',r.e?'part of '+nm('cond',S.ev.find(e=>e.id===r.e)?.t):''].filter(Boolean).join(' · ')})),
+    ...S.ev.map(r=>({k:'ev',r,t:r.start,title:nm('cond',r.t),meta:(lib('cond',r.t)?.kind==='illness'?'Sickness':lib('cond',r.t)?.kind==='stage'?'Life stage':'Condition')+' · '+(r.end?'lasted '+dur(r.end-r.start):'ongoing')})),
+    ...S.dz.map(r=>({k:'dz',r,t:r.at,title:nm('trt',r.t)+(r.amt?' · '+r.amt:''),meta:'Took'})),
+    ...S.vs.map(r=>({k:'vs',r,t:r.at,title:'Visit: '+nm('doc',r.doc),meta:r.at>Date.now()?'Upcoming appointment':'Doctor visit'}))
+  ];
+}
+function editEntry(k,id){const L={sy:S.sy,ev:S.ev,dz:S.dz,vs:S.vs,qs:S.qs}[k];const r=L.find(x=>x.id===id);if(!r)return;({sy:symSheet,ev:evSheet,dz:doseSheet,vs:visitSheet,qs:qSheet})[k](r)}
+const entryRow=x=>{const r=x.r;const h=x.k==='sy'?hints(r):[];return `<div class="row"><button class="tapr" data-edit="${x.k}" data-id="${esc(r.id)}"><span class="dot" style="background:${esc(pColor(r.p))}"></span><span class="m"><b>${esc(x.title)}</b><span class="meta">${esc(pName(r.p))} · ${fT(x.t)}${x.meta?' · '+esc(x.meta):''}</span>${r.note?`<span class="meta" style="display:block">${esc(r.note)}</span>`:''}${h.length?`<span class="hint" style="display:block">${esc(h[0][0].toUpperCase()+h[0].slice(1))}</span>`:''}${r.photos?.length>1?`<span class="meta" style="display:block">${r.photos.length} photos</span>`:''}</span></button>${r.photos?.length?`<button class="thv" data-photo="${esc(r.id)}" aria-label="View photo"><img class="rth" data-ph="${esc(r.photos[0])}" alt=""></button>`:''}</div>`};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-edit]');if(b&&!sheet.contains(b))editEntry(b.dataset.edit,b.dataset.id)});
+
+/* ---------- Home ---------- */
+function vHome(){
+  if(!S.people.length)return `${installHint()}<div class="card"><h3>Who are you tracking?</h3><p class="meta">Add each person once. You can add more any time in Settings.</p>
+    <div class="newrow"><input type="text" id="w-name" placeholder="Name"><button class="btn" data-act="addPerson">Add</button></div>
+    <p class="meta mt">Or look around first with made-up sample entries you can clear later.</p><button class="btn ghost" data-act="sample">Explore with sample data</button></div>`;
+  const now=Date.now();
+  const open=S.sy.filter(s=>!s.end&&inP(s)).sort((a,b)=>a.start-b.start);
+  const evOpen=S.ev.filter(e=>!e.end&&inP(e));
+  const kindOf=e=>lib('cond',e.t)?.kind, ill=evOpen.filter(e=>kindOf(e)==='illness'), stages=evOpen.filter(e=>kindOf(e)==='stage'), ongoing=evOpen.filter(e=>kindOf(e)==='ongoing');
+  const evRow=(e,lab)=>`<div class="row"><span class="dot" style="background:${esc(pColor(e.p))}"></span><div class="m"><button class="tapr" data-edit="ev" data-id="${esc(e.id)}"><span class="m"><b>${esc(nm('cond',e.t))}</b><span class="meta">${esc(pName(e.p))} · since ${fD(e.start)} (${dur(now-e.start)})</span></span></button><div class="btns"><button class="btn sm ghost" data-end="ev" data-id="${esc(e.id)}">${lab}</button></div></div></div>`;
+  const next=S.vs.filter(v=>v.at>now&&inP(v)).sort((a,b)=>a.at-b.at)[0];
+  const recent=entries().filter(x=>inP(x.r)&&x.t<=now).sort((a,b)=>b.t-a.t).slice(0,6);
+  return `${installHint()}<button class="sayb" data-act="say"><b>Say it</b><span>Talk or type a sentence instead of tapping</span></button>
+  <div class="quick">
+    <button data-act="sym">Symptom<span>Cough, headache, fever…</span></button>
+    <button data-act="dz">Took something<span>Medicine, tea, infusion, shot</span></button>
+    <button data-act="ev" class="alt">Sickness or condition<span>Flu, relapse, pregnancy…</span></button>
+    <button data-act="q" class="alt">Question for doctor<span>Save it for the next visit</span></button>
+  </div>
+  <div class="card"><h3>Still going <small>${open.length?open.length:''}</small></h3>${open.length?open.map(s=>{const chk=S.set.notify&&now-(s.chk||s.start)>=D;return `<div class="row"><span class="dot" style="background:${esc(pColor(s.p))}"></span><div class="m"><button class="tapr" data-edit="sy" data-id="${esc(s.id)}"><span class="m"><b>${esc(nm('sym',s.t))}</b><span class="meta">${esc(pName(s.p))} · since ${fDT(s.start)} (${dur(now-s.start)})</span></span></button>
+      ${chk?`<div class="flag">Still have this?<div class="btns"><button class="btn sm" data-still="${esc(s.id)}">Yes, still</button><button class="btn sm ghost" data-end="sy" data-id="${esc(s.id)}">No, it ended</button></div></div>`:`<div class="btns"><button class="btn sm ghost" data-end="sy" data-id="${esc(s.id)}">It ended</button></div>`}</div></div>`}).join(''):`<p class="empty">Nothing open. Symptoms you log stay here until you mark them ended${S.set.notify?', and Underflow asks every 24 hours if they’re still going':''}.</p>`}</div>
+  ${ill.length?`<div class="card"><h3>Sick right now</h3>${ill.map(e=>evRow(e,'It ended')).join('')}</div>`:''}
+  <div class="card"><h3>Life stages</h3>${stages.length?stages.map(e=>evRow(e,'It ended')).join(''):'<p class="empty">None right now. Life stages are things like pregnancy or breastfeeding.</p>'}<div class="btns"><button class="btn sm ghost" data-act="stage">+ Add life stage</button></div>
+    <h3 style="margin-top:18px">Ongoing conditions</h3>${ongoing.length?ongoing.map(e=>evRow(e,'No longer applies')).join(''):'<p class="empty">None added, like asthma or allergies.</p>'}<div class="btns"><button class="btn sm ghost" data-act="ongoing">+ Add condition</button></div>
+    <p class="meta mt">Ending one keeps its history for charts. Added one by mistake? Tap it and choose Delete.</p></div>
+  ${next?`<div class="card"><h3>Next appointment</h3><p><b>${esc(nm('doc',next.doc))}</b> · ${esc(pName(next.p))}<br><span class="meta">${fDT(next.at)} · ${plural(S.qs.filter(q=>q.p===next.p&&!q.ans&&(!q.doc||q.doc===next.doc)).length,'question')} waiting</span></p><div class="btns"><button class="btn sm" data-report="${esc(next.id)}">Prep report</button><button class="btn sm ghost" data-edit="vs" data-id="${esc(next.id)}">Visit notes</button>${docPhone(next.doc)?`<a class="btn sm ghost" href="tel:${esc(telOf(docPhone(next.doc)))}">Call</a>`:''}</div></div>`:''}
+  <div class="card"><h3>Recent</h3>${recent.length?recent.map(x=>entryRow(x).replace(fT(x.t),fD(x.t)+', '+fT(x.t))).join(''):'<p class="empty">Your entries will show up here.</p>'}</div>`;
+}
+document.addEventListener('click',e=>{
+  if(sheet.contains(e.target))return;
+  const a=e.target.closest('[data-act]');
+  if(a){const k=a.dataset.act;
+    if(k==='say')saySheet(); if(k==='sym')symSheet(); if(k==='dz')doseSheet(); if(k==='ev')evSheet(); if(k==='q')qSheet(); if(k==='visit')visitSheet(); if(k==='stage')evSheet(null,'stage'); if(k==='ongoing')evSheet(null,'ongoing');
+    if(k==='addPerson'){const i=$('#w-name')||$('#s-name');const n=i?.value.trim();if(!n)return;S.people.push({id:uid(),name:n,color:COLORS[S.people.length%COLORS.length]});save();render();toast(n+' added.');($('#w-name')||$('#s-name'))?.focus()}
+    if(k==='sample'){loadSample();render();toast('Sample data loaded. Clear it any time in Settings.')}
+    return}
+  const st=e.target.closest('[data-still]');if(st){const s=S.sy.find(x=>x.id===st.dataset.still);if(s){s.chk=Date.now();save();render();toast('Got it. We’ll ask again tomorrow.')}return}
+  const en=e.target.closest('[data-end]');if(en){const L=en.dataset.end==='ev'?S.ev:S.sy;const r=L.find(x=>x.id===en.dataset.id);if(r)endSheet(r,en.dataset.end);return}
+  const rp=e.target.closest('[data-report]');if(rp){const v=S.vs.find(x=>x.id===rp.dataset.report);if(v){ui.rep={p:v.p,doc:v.doc,since:'last'}}ui.tab='doc';ui.doc.sub='r';render();window.scrollTo(0,0)}
+});
+
+/* ---------- History ---------- */
+const RANGES=[[7,'7 days'],[30,'30 days'],[90,'3 months'],[365,'1 year'],[0,'All']];
+const segHTML=(name,opts,cur)=>`<div class="seg" data-seg="${name}">${opts.map(([v,l])=>`<button data-v="${v}" aria-pressed="${String(v)===String(cur)}">${l}</button>`).join('')}</div>`;
+document.addEventListener('click',e=>{const b=e.target.closest('.seg[data-seg] button');if(!b||sheet.contains(b))return;const s=b.parentElement.dataset.seg,v=b.dataset.v;
+  if(s==='htype'||s==='hrange')ui.hist.limit=100; if(s==='htype')ui.hist.type=v; if(s==='hrange')ui.hist.range=+v; if(s==='irange')ui.ins.range=+v; if(s==='dsub')ui.doc.sub=v; if(s==='dstat')ui.doc.status=v; if(s==='ddoc')ui.doc.doc=v; if(s==='lists')ui.lists=v; if(s==='theme'){S.set.theme=v;applyTheme();save()}
+  if(s==='askp'){ui.ask.p=v} if(s==='rp')ui.rep.p=v; if(s==='rdoc')ui.rep.doc=v; if(s==='rsince')ui.rep.since=v;
+  render()});
+function vHist(){
+  const h=ui.hist, now=Date.now(), from=h.range?sod(now)-(h.range-1)*D:0, q=h.q.toLowerCase();
+  const list=entries().filter(x=>inP(x.r)&&x.t>=from&&(h.type==='all'||x.k===h.type)&&(!q||(x.title+' '+x.meta+' '+(x.r.note||'')+' '+pName(x.r.p)).toLowerCase().includes(q))).sort((a,b)=>b.t-a.t);
+  let html='',last='';
+  const today=dk(now),yest=dk(now-D);
+  list.slice(0,h.limit).forEach(x=>{const k=dk(x.t);if(k!==last){last=k;html+=`<div class="day">${k===today?'Today':k===yest?'Yesterday':new Date(x.t).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',...(sameY(x.t)?{}:{year:'numeric'})})}</div>`}html+=entryRow(x)});
+  return `${segHTML('htype',[['all','Everything'],['sy','Symptoms'],['ev','Sicknesses'],['dz','Taken'],['vs','Visits']],h.type)}${segHTML('hrange',RANGES,h.range)}
+  <div class="field"><input type="search" id="h-q" placeholder="Search history" value="${esc(h.q)}" aria-label="Search history"></div>
+  <div class="card" id="hist-list">${html||'<p class="empty">Nothing here for these filters.</p>'}</div>
+  ${list.length>h.limit?`<div class="btns"><button class="btn ghost" data-more>Show more (${list.length-h.limit} older)</button></div>`:''}`;
+}
+document.addEventListener('click',e=>{if(e.target.closest('[data-more]')){ui.hist.limit+=100;render()}});
+let qT=null; /* wait for a pause in typing before searching, so long histories don't lag */
+document.addEventListener('input',e=>{const id=e.target.id;if(id!=='h-q'&&id!=='d-q')return;clearTimeout(qT);qT=setTimeout(()=>{
+  if(id==='h-q'){ui.hist.q=e.target.value;ui.hist.limit=100}else ui.doc.q=e.target.value;
+  const pos=e.target.selectionStart;render();const i=$('#'+id);i.focus();try{i.setSelectionRange(pos,pos)}catch(_){}},200)});
+
+/* ---------- analysis ---------- */
+function addDays(set,a,b){const d=new Date(sod(a));let n=0;while(d.getTime()<=b&&n<4000){set.add(dk(d.getTime()));d.setDate(d.getDate()+1);n++}}
+const lb=(a,x,f)=>{let lo=0,hi=a.length;while(lo<hi){const m=(lo+hi)>>1;if(f(a[m])<x)lo=m+1;else hi=m}return lo}; /* binary search: first item not before x */
+const aC=new Map();let aV=-1;
+function analyze(pf,from,to){if(aV!==ver){aC.clear();aV=ver}const k=pf+'|'+from+'|'+Math.floor(to/6e4);if(!aC.has(k))aC.set(k,analyze0(pf,from,to));return aC.get(k)}
+function analyze0(pf,from,to){
+  const P=r=>pf==='all'||r.p===pf, now=Date.now(); to=Math.min(to,now);
+  const ill=e=>lib('cond',e.t)?.kind==='illness';
+  const sy=S.sy.filter(s=>P(s)&&s.start<=to&&(s.end||now)>=from);
+  const syIn=sy.filter(s=>s.start>=from);
+  const evs=S.ev.filter(e=>P(e)&&e.start<=to&&(e.end||now)>=from);
+  if(!from){const f=[...S.sy,...S.ev,...S.dz].filter(P).map(r=>r.start??r.at);from=f.length?sod(Math.min(...f)):sod(now)}
+  const sick=new Set();
+  sy.forEach(s=>addDays(sick,Math.max(s.start,from),Math.min(s.end||now,to)));
+  evs.filter(ill).forEach(e=>addDays(sick,Math.max(e.start,from),Math.min(e.end||now,to)));
+  const days=Math.max(1,Math.round((sod(to)-sod(from))/D)+1);
+  // by type
+  const byT={};syIn.forEach(s=>{const o=byT[s.t]||(byT[s.t]={t:s.t,n:0,durs:[],sev:[]});o.n++;if(s.end)o.durs.push(s.end-s.start);if(s.sev)o.sev.push(s.sev)});
+  const types=Object.values(byT).sort((a,b)=>b.n-a.n);
+  const ended=syIn.filter(s=>s.end);
+  const avg=ended.length?ended.reduce((a,s)=>a+s.end-s.start,0)/ended.length:0;
+  // seasons
+  const seas={Winter:{},Spring:{},Summer:{},Fall:{}};syIn.forEach(s=>{const z=SEASONS[new Date(s.start).getMonth()];seas[z][s.t]=(seas[z][s.t]||0)+1});
+  // sickness counts
+  const evC={};S.ev.filter(e=>P(e)&&ill(e)&&e.start>=from&&e.start<=to).forEach(e=>evC[e.t]=(evC[e.t]||0)+1);
+  // patterns
+  const pat=[], wd=S.set.watchDays, allSyP=S.sy.filter(P);
+  const span=Math.max(wd,(to-from)/D);
+  const syByP=new Map();allSyP.forEach(x=>{(syByP.get(x.p)||syByP.set(x.p,[]).get(x.p)).push(x)});syByP.forEach(a=>a.sort((x,y)=>x.start-y.start));
+  const base=syIn.length/(span/wd);
+  S.lib.trt.filter(t=>t.watch).forEach(t=>{
+    const doses=S.dz.filter(d=>P(d)&&d.t===t.id&&d.at>=from&&d.at<=to); if(!doses.length)return;
+    const after=doses.map(d=>{const a=syByP.get(d.p)||[],out=[];for(let i=lb(a,d.at,x=>x.start);i<a.length&&a[i].start-d.at<=wd*D;i++)out.push(a[i]);return out});
+    const total=after.reduce((a,x)=>a+x.length,0); if(!total)return;
+    const cnt={};after.flat().forEach(s=>cnt[s.t]=(cnt[s.t]||0)+1);
+    const top=Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([k,n])=>nm('sym',k).toLowerCase()+(n>1?` (${n})`:'')).join(', ');
+    pat.push(`In the ${wd} days after each ${t.name.toLowerCase()} (${plural(doses.length,'time')}): ${pad0(total/doses.length)} new symptoms on average, compared with about ${pad0(base)} in a typical ${wd} days. Most common: ${top}.`);
+  });
+  if(S.set.home){const withL=syIn.filter(s=>s.loc);const away=withL.filter(s=>km(S.set.home,s.loc)>S.set.awayKm);if(away.length)pat.push(`${plural(away.length,'symptom')} of ${withL.length} with a saved location started away from home: ${[...new Set(away.map(s=>nm('sym',s.t).toLowerCase()))].slice(0,4).join(', ')}.`)}
+  types.filter(o=>o.n>=3).forEach(o=>{const c={};syIn.filter(s=>s.t===o.t).forEach(s=>{const z=SEASONS[new Date(s.start).getMonth()];c[z]=(c[z]||0)+1});const [z,n]=Object.entries(c).sort((a,b)=>b[1]-a[1])[0];if(n/o.n>=.6)pat.push(`${nm('sym',o.t)}: ${Math.round(n/o.n*100)}% of ${o.n} started in ${z.toLowerCase()}.`)});
+  // what helped
+  const byType={};allSyP.filter(s=>s.end&&s.start>=from).forEach(s=>(byType[s.t]=byType[s.t]||[]).push(s));
+  const dzIdx=new Map();S.dz.forEach(d=>{let m=dzIdx.get(d.t);if(!m)dzIdx.set(d.t,m=new Map());(m.get(d.p)||m.set(d.p,[]).get(d.p)).push(d.at)});dzIdx.forEach(m=>m.forEach(a=>a.sort((x,y)=>x-y)));
+  Object.entries(byType).forEach(([t,list])=>{if(list.length<3)return;
+    S.lib.trt.filter(x=>!x.watch).forEach(tr=>{
+      const ds=dzIdx.get(tr.id); if(!ds)return; const w=list.filter(s=>{const a=ds.get(s.p);if(!a)return false;const i=lb(a,s.start,x=>x);return i<a.length&&a[i]<=s.end}), ws=new Set(w), wo=list.filter(s=>!ws.has(s));
+      if(w.length&&wo.length){const a=w.reduce((x,s)=>x+s.end-s.start,0)/w.length,b=wo.reduce((x,s)=>x+s.end-s.start,0)/wo.length;
+        pat.push(`${nm('sym',t)} lasted ${dur(a)} on average when ${tr.name.toLowerCase()} was taken (${plural(w.length,'time')}), and ${dur(b)} without it (${plural(wo.length,'time')}).`)}
+    })});
+  // life stages
+  S.lib.cond.filter(c=>c.kind==='stage').forEach(c=>{
+    const st=S.ev.filter(e=>P(e)&&e.t===c.id&&e.start<=to&&(e.end||now)>=from); if(!st.length)return;
+    const set=new Set();st.forEach(e=>addDays(set,Math.max(e.start,from),Math.min(e.end||now,to)));
+    const pids=new Set(st.map(e=>e.p)), sk=new Set();
+    sy.filter(s=>pids.has(s.p)).forEach(s=>addDays(sk,Math.max(s.start,from),Math.min(s.end||now,to)));
+    evs.filter(e=>ill(e)&&pids.has(e.p)).forEach(e=>addDays(sk,Math.max(e.start,from),Math.min(e.end||now,to)));
+    const inS=[...sk].filter(d=>set.has(d)).length, outDays=days-set.size;
+    if(set.size>=14&&outDays>=14)pat.push(`Sick days during ${c.name.toLowerCase()}${pf==='all'?' ('+[...pids].map(pName).join(', ')+')':''}: ${pad0(inS/set.size*30)} per month, compared with ${pad0((sk.size-inS)/outDays*30)} per month otherwise.`);
+  });
+  return {sick,days,syIn,types,avg,seas,evC,pat,evs,from,to};
+}
+
+/* ---------- Insights ---------- */
+function vIns(){
+  if(!S.people.length)return `<div class="card"><p class="empty">Add people and log a few things to see patterns here.</p></div>`;
+  const now=Date.now(), r=ui.ins.range, from=r?sod(now)-(r-1)*D:0, A=analyze(S.active,from,now);
+  // monthly sick days, last 12 months
+  const months=[];for(let i=11;i>=0;i--){const d=new Date();d.setDate(1);d.setHours(0,0,0,0);d.setMonth(d.getMonth()-i);const e=new Date(d);e.setMonth(e.getMonth()+1);months.push({l:MON[d.getMonth()],a:d.getTime(),b:e.getTime()-1})}
+  const all=analyze(S.active,months[0].a,now);
+  months.forEach(m=>{m.n=[...all.sick].filter(k=>{const t=new Date(k+'T12:00').getTime();return t>=m.a&&t<=m.b}).length});
+  const mx=Math.max(1,...months.map(m=>m.n));
+  const tmax=Math.max(1,...A.types.map(o=>o.n));
+  const who=S.active==='all'?'Everyone':pName(S.active);
+  return `${segHTML('irange',[[30,'30 days'],[90,'3 months'],[365,'1 year'],[0,'All time']],r)}
+  <div class="stats">
+    <div class="stat"><b>${A.sick.size}</b><span>sick days${r?'':' logged'}</span></div>
+    <div class="stat"><b>${A.syIn.length}</b><span>symptoms logged</span></div>
+    <div class="stat"><b>${Object.values(A.evC).reduce((a,b)=>a+b,0)}</b><span>sicknesses</span></div>
+    <div class="stat"><b>${A.avg?dur(A.avg).replace(' days','d').replace(' hrs','h').replace(' hr','h').replace(' min','m'):'–'}</b><span>average symptom length</span></div>
+  </div>
+  <div class="card"><h3>Sick days by month <small>${esc(who)}, last 12 months</small></h3>
+    <div class="cols" role="img" aria-label="Sick days per month">${months.map(m=>`<div><em>${m.n||''}</em><i style="height:${m.n/mx*78}%"></i><span>${m.l}</span></div>`).join('')}</div></div>
+  <div class="card"><h3>Patterns worth asking about</h3>${A.pat.length?`<ul class="pat">${A.pat.map(p=>`<li>${esc(p)}</li>`).join('')}</ul><p class="meta mt">These are counts from your own logs, not a diagnosis. With only a few entries they can be coincidence, so take them to the doctor as questions.</p>`:'<p class="empty">Patterns appear once there are a few weeks of entries, like symptoms after an infusion or vaccine, symptoms that start away from home, seasonal repeats, and how long things last with and without a treatment.</p>'}</div>
+  <div class="card"><h3>Most common symptoms</h3>${A.types.length?`<div class="hb">${A.types.slice(0,10).map(o=>`<span>${esc(nm('sym',o.t))}</span><span class="v"><i style="width:${o.n/tmax*60}%"></i><small>${o.n}${o.durs.length?' · avg '+dur(o.durs.reduce((a,b)=>a+b,0)/o.durs.length):''}</small></span>`).join('')}</div>`:'<p class="empty">No symptoms in this time range.</p>'}</div>
+  <div class="card"><h3>By season</h3><div class="seasons">${['Winter','Spring','Summer','Fall'].map(z=>{const e=Object.entries(A.seas[z]).sort((a,b)=>b[1]-a[1]).slice(0,3);return `<div><b>${z}</b>${e.length?e.map(([t,n])=>esc(nm('sym',t))+' '+n).join('<br>'):'<span class="meta">Nothing logged</span>'}</div>`}).join('')}</div></div>
+  <div class="card"><h3>Sicknesses</h3>${Object.keys(A.evC).length?`<div class="hb">${Object.entries(A.evC).sort((a,b)=>b[1]-a[1]).map(([t,n])=>`<span>${esc(nm('cond',t))}</span><span class="v"><i style="width:${n/Math.max(...Object.values(A.evC))*60}%"></i><small>${plural(n,'time')}</small></span>`).join('')}</div>`:'<p class="empty">No sicknesses logged in this time range.</p>'}</div>`;
+}
+
+/* ---------- Doctor ---------- */
+function vDoc(){
+  const d=ui.doc;
+  const head=segHTML('dsub',[['q','Questions'],['v','Visits'],['r','Visit report']],d.sub);
+  if(d.sub==='v'){
+    const vs=S.vs.filter(inP).sort((a,b)=>b.at-a.at), now=Date.now();
+    return head+`<div class="btns" style="margin-bottom:12px"><button class="btn" data-act="visit">+ Add visit or appointment</button></div>`+
+      (vs.length?vs.map(v=>{const qs=S.qs.filter(q=>q.visit===v.id);return `<div class="card"><button class="tapr" data-edit="vs" data-id="${esc(v.id)}"><span class="dot" style="background:${esc(pColor(v.p))}"></span><span class="m"><b>${esc(nm('doc',v.doc))}</b><span class="meta">${esc(pName(v.p))} · ${fDT(v.at)}${v.at>now?' · upcoming':''}</span></span></button>${v.note?`<p class="mt">${esc(v.note)}</p>`:''}${qs.map(q=>`<div class="mt">${qaHTML(q)}</div>`).join('')}${v.at>now?`<div class="btns"><button class="btn sm" data-report="${esc(v.id)}">Prep report</button></div>`:''}</div>`}).join(''):'<div class="card"><p class="empty">No visits yet. Add past visits with their notes, or upcoming appointments so the app can prep a report.</p></div>');
+  }
+  if(d.sub==='r')return head+vReport();
+  const q=d.q.trim();
+  let list=S.qs.filter(inP).filter(x=>d.status==='all'||(d.status==='open'?!x.ans:!!x.ans)).filter(x=>d.doc==='all'||(d.doc==='none'?!x.doc:x.doc===d.doc));
+  if(q){const a=toks(q), ql=q.toLowerCase();list=list.map(x=>{const b=toks(x.text+' '+x.ans);let n=0;a.forEach(w=>{if(b.has(w))n++});if((x.text+' '+x.ans).toLowerCase().includes(ql))n+=5;return{x,n}}).filter(o=>o.n>0).sort((a,b)=>b.n-a.n).map(o=>o.x)}else list.sort((a,b)=>b.at-a.at);
+  return head+`<div class="btns" style="margin-bottom:12px"><button class="btn" data-act="q">+ New question</button></div>
+    <div class="field"><input type="search" id="d-q" placeholder="Search questions and answers" value="${esc(d.q)}" aria-label="Search questions and answers"></div>
+    ${segHTML('dstat',[['open','Waiting'],['ans','Answered'],['all','All']],d.status)}
+    ${S.lib.doc.length?segHTML('ddoc',[['all','Any doctor'],...S.lib.doc.map(x=>[x.id,x.name]),['none','No doctor yet']],d.doc):''}
+    <div class="card">${list.length?list.map(x=>`<div class="row"><button class="tapr" data-edit="qs" data-id="${esc(x.id)}"><span class="dot" style="background:${esc(pColor(x.p))}"></span><span class="m">${qaHTML(x)}</span></button></div>`).join(''):`<p class="empty">${q?'No questions match. Similar words count too, so “migraine” also finds “headache”.':'No questions here yet.'}</p>`}</div>`;
+}
+function vReport(){
+  if(!S.people.length)return '<div class="card"><p class="empty">Add people first.</p></div>';
+  const R=ui.rep; if(!R.p||!person(R.p))R.p=S.active!=='all'?S.active:S.people[0].id;
+  if(R.doc&&R.doc!=='any'&&!lib('doc',R.doc))R.doc=null; if(!R.doc)R.doc=S.lib.doc[0]?.id||'any';
+  const now=Date.now();
+  const lastV=S.vs.filter(v=>v.p===R.p&&(R.doc==='any'||v.doc===R.doc)&&v.at<now).sort((a,b)=>b.at-a.at)[0];
+  const sinceMap={last:lastV?lastV.at:now-90*D,'30':now-30*D,'90':now-90*D,'180':now-180*D,'365':now-365*D};
+  const from=sinceMap[R.since]??sinceMap.last;
+  const A=analyze(R.p,from,now), docName=R.doc==='any'?'any doctor':nm('doc',R.doc);
+  const P=r=>r.p===R.p;
+  const openQ=S.qs.filter(q=>P(q)&&!q.ans&&(R.doc==='any'||!q.doc||q.doc===R.doc));
+  const symByT={};S.sy.filter(s=>P(s)&&(s.end||now)>=from).forEach(s=>(symByT[s.t]=symByT[s.t]||[]).push(s));
+  const evs=S.ev.filter(e=>P(e)&&(e.end||now)>=from).sort((a,b)=>a.start-b.start);
+  const dzByT={};S.dz.filter(d=>P(d)&&d.at>=from).forEach(d=>(dzByT[d.t]=dzByT[d.t]||[]).push(d));
+  const pastA=S.qs.filter(q=>P(q)&&q.ans&&(R.doc==='any'||q.doc===R.doc)).sort((a,b)=>(b.ansAt||0)-(a.ansAt||0)).slice(0,5);
+  const L=[];const h=(t,items)=>{if(items.length){L.push('\n'+t);items.forEach((x,i)=>L.push(`${i+1}. ${x}`))}};
+  const symLines=Object.entries(symByT).map(([t,l])=>{const e=l.filter(s=>s.end);const sev=l.filter(s=>s.sev);return `${nm('sym',t)}: ${plural(l.length,'time')} (${l.map(s=>fD(s.start)).join(', ')})${e.length?', usually lasted '+dur(e.reduce((a,s)=>a+s.end-s.start,0)/e.length):''}${sev.length?', severity avg '+pad0(sev.reduce((a,s)=>a+s.sev,0)/sev.length)+' of 5':''}${l.some(s=>!s.end)?', still going':''}${l.some(s=>s.photos?.length)?', photos in Underflow':''}`});
+  const evLines=evs.map(e=>`${nm('cond',e.t)}: ${e.end?fD(e.start)+' to '+fD(e.end)+' ('+dur(e.end-e.start)+')':'since '+fD(e.start)+', ongoing'}`);
+  const dzLines=Object.entries(dzByT).map(([t,l])=>`${nm('trt',t)}: ${plural(l.length,'time')}${lib('trt',t)?.watch||l.length<=4?' ('+l.map(d=>fD(d.at)).join(', ')+')':', last '+fD(Math.max(...l.map(d=>d.at)))}${l[0].amt?', usually '+l[0].amt:''}`);
+  L.push(`Visit notes for ${pName(R.p)} – ${docName}`,`Covers ${fD(from)} to ${fD(now)}. ${A.sick.size} sick days.`);
+  h('Questions to ask',openQ.map(q=>q.text)); h('Symptoms',symLines); h('Sicknesses and conditions',evLines); h('Medicines and treatments',dzLines); h('Patterns noticed',A.pat); h('Past answers',pastA.map(q=>`${q.text} — ${q.ans} (${fD(q.ansAt||q.at)})`));
+  const text=L.join('\n');
+  const sec=(t,items,ordered)=>items.length?`<h4>${t}</h4><${ordered?'ol':'ul'}>${items.map(x=>`<li>${esc(x)}</li>`).join('')}</${ordered?'ol':'ul'}>`:'';
+  return `<div class="noprint">${segHTML('rp',S.people.map(p=>[p.id,p.name]),R.p)}${segHTML('rdoc',[...S.lib.doc.map(x=>[x.id,x.name]),['any','Any doctor']],R.doc)}${segHTML('rsince',[['last',lastV?'Since last visit':'Last 3 months'],['30','1 month'],['90','3 months'],['180','6 months'],['365','1 year']],R.since)}</div>
+  <div class="card report" id="report"><h3>${esc(pName(R.p))} – ${esc(docName)}</h3><p class="meta">Covers ${fD(from)} to ${fD(now)} · ${plural(A.sick.size,'sick day')}</p>
+    ${sec('Questions to ask',openQ.map(q=>q.text),true)||'<h4>Questions to ask</h4><p class="meta">None waiting. Add them from the Doctor tab.</p>'}
+    ${sec('Symptoms',symLines)}${sec('Sicknesses and conditions',evLines)}${sec('Medicines and treatments',dzLines)}${sec('Patterns noticed',A.pat)}${sec('Past answers from '+docName,pastA.map(q=>`${q.text} — ${q.ans} (${fD(q.ansAt||q.at)})`))}
+  </div>
+  <div class="btns noprint"><button class="btn" id="r-copy">Copy as text</button><button class="btn ghost" id="r-print">Print or save PDF</button><button class="btn ghost" data-act="visit">Add visit notes</button></div>
+  <textarea id="r-text" hidden>${esc(text)}</textarea>`;
+}
+document.addEventListener('click',async e=>{
+  if(e.target.id==='r-copy'){const t=$('#r-text').value;try{await navigator.clipboard.writeText(t);toast('Report copied. Paste it into Notes, a message or an email.')}catch(_){const ta=$('#r-text');ta.hidden=false;ta.rows=12;ta.select();toast('Select all and copy the text below.')}}
+  if(e.target.id==='r-print'){try{window.print()}catch(_){toast('Printing isn’t available in this preview. Use Copy as text.')}}
+});
+
+/* ---------- Settings ---------- */
+function vSet(){
+  const L=lk(), K=lkind(), items=S.lib[L].filter(x=>!K||x.kind===K);
+  const used=(k,id)=>({sym:S.sy,cond:S.ev,trt:S.dz}[k]||[]).filter(r=>r.t===id).length+(k==='doc'?S.qs.filter(q=>q.doc===id).length+S.vs.filter(v=>v.doc===id).length:0);
+  const extra=x=>L==='trt'?`<input type="text" data-lf="amt" data-id="${esc(x.id)}" value="${esc(x.amt)}" placeholder="Usual amount" aria-label="Usual amount"><label class="tog"><input type="checkbox" data-lf="watch" data-id="${esc(x.id)}" ${x.watch?'checked':''}> Watch after</label>`:L==='cond'?`<select data-lf="kind" data-id="${esc(x.id)}" aria-label="Type">${KINDS.map(([k,l])=>`<option value="${k}" ${x.kind===k?'selected':''}>${l.slice(0,-1)}</option>`).join('')}</select>`:L==='doc'?`<input type="text" data-lf="spec" data-id="${esc(x.id)}" value="${esc(x.spec)}" placeholder="Specialty" aria-label="Specialty"><input type="tel" data-lf="phone" data-id="${esc(x.id)}" value="${esc(x.phone)}" placeholder="Phone" aria-label="Phone">`:'';
+  return `<div class="card"><h3>People</h3>${S.people.map(p=>`<div class="row"><button class="chip sw" data-editp="${esc(p.id)}" aria-label="Change color for ${esc(p.name)}" style="--c:${esc(p.color)};width:30px;height:30px;min-height:30px"></button><div class="m newrow" style="margin:0"><input type="text" data-pf="${esc(p.id)}" value="${esc(p.name)}" aria-label="Name"><button class="btn sm ghost danger" data-delp="${esc(p.id)}">Delete</button></div></div>`).join('')}
+    <div class="btns"><button class="btn sm" data-addp2>+ Add a person</button></div></div>
+  <div class="card"><h3>Your lists</h3><p class="meta">Everything you add once stays here as a button. Rename, change or remove items.</p>
+    ${segHTML('lists',[['sym','Symptoms'],['ill','Sicknesses'],['stage','Life stages'],['ongoing','Conditions'],['trt','Things taken'],['doc','Doctors']],ui.lists)}
+    ${items.map(x=>`<div class="newrow" style="align-items:center"><input type="text" data-lf="name" data-id="${esc(x.id)}" value="${esc(x.name)}" aria-label="Name">${extra(x)}<button class="btn sm ghost danger" data-dell="${esc(x.id)}" data-used="${used(L,x.id)}">Remove</button></div>`).join('')||'<p class="empty">Nothing yet.</p>'}
+    <div class="newrow"><input type="text" id="s-new" placeholder="Add to this list"><button class="btn sm" id="s-add">Add</button></div></div>
+  <div class="card"><h3>Reminders</h3>
+    <label class="tog"><input type="checkbox" id="s-notify" ${S.set.notify?'checked':''}> Check-in reminders</label>
+    <p class="meta">When on, Underflow asks every 24 hours whether each open symptom is still going. Once Underflow is installed on your phone, this also turns its notifications on or off.</p></div>
+  <div class="card"><h3>Patterns and location</h3>
+    <label class="tog"><input type="checkbox" id="s-loc" ${S.set.loc?'checked':''}> Save where each entry was logged</label>
+    <p class="meta">${S.set.home?`Home is set (${S.set.home.lat}, ${S.set.home.lon}).`:'Home isn’t set yet. Set it while you’re at home so the app can tell when a symptom starts somewhere else.'}</p>
+    <div class="btns"><button class="btn sm ghost" id="s-home">Set home to where I am now</button></div>
+    <div class="field"><label for="s-away">Count as away from home after (miles)</label><input type="number" id="s-away" min="5" max="1000" value="${Math.round(S.set.awayKm*0.621)}"></div>
+    <div class="field"><label for="s-watch">Watch for symptoms after infusions and vaccines for (days)</label><input type="number" id="s-watch" min="1" max="30" value="${S.set.watchDays}"></div></div>
+  <div class="card"><h3>Appearance</h3>${segHTML('theme',[['auto','Match phone'],['light','Light'],['dark','Dark']],S.set.theme)}</div>
+  <div class="card"><h3>Backup</h3><p class="meta">Everything is saved on this phone and works with no signal. Save a backup file now and then (to Files or iCloud Drive) so nothing is lost if the phone is.</p>
+    <div class="btns"><button class="btn sm" id="s-export">Save backup file</button><label class="btn sm ghost" style="display:inline-flex;align-items:center">Restore from file<input type="file" id="s-import" class="vh" accept=".json,application/json"></label></div>
+    <textarea id="s-backup" rows="6" hidden aria-label="Backup text"></textarea>
+    <div class="btns">${[...S.people,...S.sy].some(x=>x.sample)?'<button class="btn sm ghost" id="s-clrsample">Clear sample data</button>':'<button class="btn sm ghost" data-act="sample">Load sample data</button>'}<button class="btn sm ghost danger" id="s-wipe">Erase everything</button></div></div>
+  <div class="card"><h3>Storage</h3><p id="st-info" class="meta">Checking…</p>
+    <div class="field"><label for="st-old">Remove photos from entries older than</label><select id="st-old"><option value="365">1 year</option><option value="730" selected>2 years</option><option value="1825">5 years</option></select></div>
+    <div class="btns"><button class="btn sm ghost danger" id="st-trim">Remove old photos</button></div>
+    <p class="meta mt">Entries are never removed automatically. Photos are only removed when you ask, so save a backup first if you want to keep them.</p></div>
+  <div class="card"><h3>Earlier copies</h3><p class="meta">Underflow keeps a copy of your entries from just before each update, in case an update ever goes wrong.</p><div id="snaps" class="meta">Checking…</div></div>
+  <div class="card"><h3>About</h3><p class="meta">Underflow, version ${APP_VERSION}. Your data stays on this phone. Next up: family sharing between phones, daily check-in notifications and appointments from your calendar.</p></div>`;
+}
+document.addEventListener('change',e=>{
+  const t=e.target; if(sheet.contains(t))return;
+  if(t.dataset.pf){const p=person(t.dataset.pf);if(p&&t.value.trim()){p.name=t.value.trim();save();drawPeople()}}
+  if(t.dataset.lf){const x=lib(lk(),t.dataset.id);if(!x)return;const f=t.dataset.lf;x[f]=t.type==='checkbox'?t.checked:t.value.trim();if(f==='name'&&!x.name)x.name='Untitled';save();if(f==='kind'){render();toast('Moved to '+KINDS.find(k=>k[0]===x.kind)[1]+'.')}}
+  if(t.id==='s-loc'){S.set.loc=t.checked;save()}
+  if(t.id==='s-notify'){S.set.notify=t.checked;save();toast(t.checked?'Check-in reminders on.':'Check-in reminders off. Open symptoms still show on Home.')}
+  if(t.id==='s-away'){const v=+t.value;if(v>0){S.set.awayKm=v/0.621;save()}}
+  if(t.id==='s-watch'){const v=Math.round(+t.value);if(v>0){S.set.watchDays=v;save()}}
+  if(t.id==='s-import'&&t.files[0]){const f=t.files[0];f.text().then(async txt=>{const v=JSON.parse(txt);if(!v||!v.lib||!Array.isArray(v.sy))throw 0;const pd=v.photoData||{};S=merge(v);
+    if(idb){for(const [id,ph] of Object.entries(pd))await tx('ph','readwrite',st=>st.put(ph,id))}else S.sy.forEach(r=>{if(r.photos)r.photos=r.photos.map(id=>pd[id]?.full||id)});
+    save();render();toast('Backup restored.')}).catch(()=>toast('That file isn’t an Underflow backup.'))}
+});
+document.addEventListener('click',e=>{
+  const t=e.target; if(sheet.contains(t))return;
+  if(t.closest('[data-addp2]'))return personSheet();
+  const ep=t.closest('[data-editp]');if(ep){const p=person(ep.dataset.editp);if(p)personSheet(p);return}
+  const dp=t.closest('[data-delp]');
+  if(dp){if(!dp.dataset.armed){dp.dataset.armed='1';dp.textContent='Tap again: deletes their entries too';return}const id=dp.dataset.delp;S.people=S.people.filter(p=>p.id!==id);['sy','ev','dz','qs','vs'].forEach(k=>S[k]=S[k].filter(r=>r.p!==id));save();render();toast('Deleted.');return}
+  const dl=t.closest('[data-dell]');
+  if(dl){if(+dl.dataset.used){toast(`Used in ${plural(+dl.dataset.used,'entry')}. Rename it instead so those entries keep their name.`);return}S.lib[lk()]=S.lib[lk()].filter(x=>x.id!==dl.dataset.dell);save();render();return}
+  if(t.id==='s-add'){const n=$('#s-new').value.trim();if(!n)return;const x={id:uid(),name:n};if(lk()==='cond')x.kind=lkind();if(ui.lists==='trt'){x.amt='';x.watch=false}S.lib[lk()].push(x);save();render();$('#s-new').focus()}
+  if(t.id==='s-home'){if(!navigator.geolocation)return toast('Location isn’t available on this device.');toast('Finding your location…');try{navigator.geolocation.getCurrentPosition(p=>{S.set.home={lat:+p.coords.latitude.toFixed(3),lon:+p.coords.longitude.toFixed(3)};delete S.set.homeSample;save();render();toast('Home saved.')},()=>toast('Location isn’t allowed here. It works once Underflow is installed on your phone.'),{timeout:15000})}catch(_){toast('Location isn’t available here.')}}
+  if(t.id==='s-export'){(async()=>{t.disabled=true;toast('Preparing backup…');
+    const photoData={};for(const id of new Set(S.sy.flatMap(r=>r.photos||[]))){if(String(id).startsWith('data:'))continue;const ph=await getPhoto(id).catch(()=>null);if(ph)photoData[id]=ph}
+    const txt=JSON.stringify({...S,photoData});let ok=false;try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));a.download=`underflow-backup-${dk(Date.now())}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);ok=true}catch(_){}
+    const ta=$('#s-backup');if(ta){ta.value=JSON.stringify(S);ta.hidden=false}t.disabled=false;
+    toast(ok?'Backup file saved with photos. If nothing downloaded, copy the text below into a note (photos aren’t included in the text).':'Copy the text below into a note to keep a backup of your entries.',7000)})()}
+  if(t.id==='st-trim'){if(!t.dataset.armed){t.dataset.armed='1';t.textContent='Tap again to remove them';return}
+    const cut=Date.now()-(+$('#st-old').value)*D;let n=0;S.sy.forEach(r=>{if(r.start<cut&&r.photos?.length){n+=r.photos.length;r.photos=[]}});save();sweepPhotos().then(()=>{render();toast(n?`Removed ${plural(n,'photo')}. The entries are kept.`:'No photos that old.')});return}
+  if(t.id==='s-clrsample'){clearSample();render();toast('Sample data cleared.')}
+  if(t.id==='s-wipe'){if(!t.dataset.armed){t.dataset.armed='1';t.textContent='Tap again to erase all data';return}S=defaults();save();if(idb)tx('ph','readwrite',st=>st.clear()).catch(()=>{});thumbs.clear();ui.tab='home';render();toast('Everything erased.')}
+});
+
+async function storageInfo(){
+  const el=$('#st-info'); if(!el)return;
+  const n=S.sy.length+S.ev.length+S.dz.length+S.qs.length+S.vs.length, ph=new Set(S.sy.flatMap(r=>r.photos||[])).size;
+  let use='';try{const e=await navigator.storage?.estimate?.();if(e?.usage!=null)use=` Underflow is using ${e.usage<1e6?'less than 1 MB':'about '+Math.round(e.usage/1e6)+' MB'} of this phone's storage.`}catch(_){}
+  if(el.isConnected)el.textContent=`${n.toLocaleString()} entries and ${ph.toLocaleString()} photos.${use} Written entries take very little room: years of daily logging stay under a few megabytes. Photos are shrunk before saving (about 100–200 KB each).${ph>1000?' Photos are taking most of the space; you can remove old ones below.':''}`;
+}
+async function drawSnaps(){const el=$('#snaps');if(!el)return;const L=await listSnaps();if(!el.isConnected)return;
+  el.innerHTML=L.length?L.map(x=>`<div class="row"><div class="m"><b>${esc(x.why)}</b><span class="meta">${fDT(x.at)} · from version ${esc(x.appVer)} · ${plural((x.data.sy||[]).length+(x.data.ev||[]).length+(x.data.dz||[]).length,'entry')}</span></div><button class="btn sm ghost" data-snap="${esc(x.k)}">Restore</button></div>`).join(''):'No earlier copies yet. One is saved automatically before each update.'}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-snap]');if(!b||sheet.contains(b))return;
+  if(!b.dataset.armed){b.dataset.armed='1';b.textContent='Tap again: replaces current data';return}
+  const x=await tx('snap','readonly',st=>st.get(b.dataset.snap)).catch(()=>null);if(!x)return toast('That copy couldn’t be read.');
+  await snapshot(JSON.parse(JSON.stringify(S)),'Before restoring an earlier copy');S=await upgrade(x.data);S.appVer=APP_VERSION;save();render();toast('Earlier copy restored. Your data from just before this is saved too.')});
+/* ---------- theme ---------- */
+const rootTheme=document.documentElement.dataset.theme||'';
+function applyTheme(){const v=S.set.theme;if(v==='auto'){if(rootTheme)document.documentElement.dataset.theme=rootTheme;else delete document.documentElement.dataset.theme}else document.documentElement.dataset.theme=v}
+
+/* ---------- sample data ---------- */
+function loadSample(){
+  const L=S.lib, id=(k,n)=>{let x=L[k].find(i=>i.name===n);if(!x){x={id:uid(),name:n};if(k==='cond')x.kind='illness';L[k].push(x)}return x.id};
+  const now=Date.now(), at=(d,h=9)=>{const x=new Date(sod(now-d*D));x.setHours(h);return x.getTime()};
+  const A={id:uid(),name:'Jordan (sample)',color:COLORS[S.people.length%COLORS.length],sample:true}, B={id:uid(),name:'Riley (sample)',color:COLORS[(S.people.length+1)%COLORS.length],sample:true};
+  S.people.push(A,B);
+  const neuro={id:uid(),name:'Dr. Lee (sample)',spec:'Neurologist',sample:true},ob={id:uid(),name:'Dr. Patel (sample)',spec:'OB',sample:true},ped={id:uid(),name:'Dr. Kim (sample)',spec:'Pediatrician',sample:true};
+  L.doc.push(neuro,ob,ped);
+  const ev=(p,n,s,e,note='')=>{const r={id:uid(),p:p.id,t:id('cond',n),start:at(s,8),end:e==null?null:at(e,20),note,sample:true};S.ev.push(r);return r};
+  const sy=(p,n,s,h,lenH,sev,e,extra={})=>{const r={id:uid(),p:p.id,t:id('sym',n),start:at(s,h),end:lenH==null?null:at(s,h)+lenH*H,sev,e:e?.id||null,note:'',at:now,sample:true,...extra};S.sy.push(r);return r};
+  const dz=(p,n,d,h,amt='')=>S.dz.push({id:uid(),p:p.id,t:id('trt',n),amt:amt||lib('trt',id('trt',n))?.amt||'',at:at(d,h),note:'',sample:true});
+  if(!S.set.home){S.set.home={lat:44.98,lon:-93.27};S.set.homeSample=true}
+  const wi={lat:43.07,lon:-89.4};
+  ev(A,'MS',1100,null);ev(A,'Allergies',1500,null);ev(A,'Asthma',1500,null);ev(A,'Pregnancy',262,null,'Due date in early January');
+  // infusions
+  dz(A,'Ocrevus infusion',200,9);dz(A,'Ocrevus infusion',22,9);
+  sy(A,'Headache',199,14,6,3);sy(A,'Fatigue',198,10,70,3);sy(A,'Fatigue',21,10,50,2);sy(A,'Headache',20,15,4,2);
+  // allergies in September (this year and last)
+  const sep=new Date();if(sep.getMonth()<8)sep.setFullYear(sep.getFullYear()-1);sep.setMonth(8,8);const sd=Math.round((sod(now)-sod(sep.getTime()))/D);
+  const af=ev(A,'Allergy flare',sd,sd-10);sy(A,'Sneezing',sd,8,9*24,2,af);sy(A,'Itchy eyes',sd-1,8,7*24,2,af);sy(A,'Congestion',sd-1,20,8*24,3,af);dz(A,'Allergy pill',sd,8);dz(A,'Allergy pill',sd-3,8);
+  sy(A,'Sneezing',sd+365,9,6*24,2);
+  // coughs: without tea, with tea (away), flu
+  const c1=ev(A,'Cold',125,119);sy(A,'Cough',124,9,6*24,2,c1);sy(A,'Runny nose',125,9,4*24,2,c1);
+  const c2=ev(A,'Cold',72,68);sy(A,'Cough',71,20,3.5*24,2,c2,{loc:wi,note:'At my parents’ in Wisconsin'});sy(A,'Sore throat',72,9,2*24,2,c2,{loc:wi});dz(A,'Tea',71,21);dz(A,'Tea',70,20);dz(A,'Honey',70,21);
+  const fl=ev(A,'Flu',35,27);sy(A,'Fever',35,13,60,4,fl);sy(A,'Body aches',35,13,72,3,fl);sy(A,'Cough',34,8,7*24,3,fl);dz(A,'Tea',33,19);dz(A,'Tea',31,19);dz(A,'Acetaminophen',35,15);dz(A,'Acetaminophen',34,9);
+  const sb=ev(A,'Stomach bug',14,12);sy(A,'Vomiting',14,2,14,4,sb);sy(A,'Nausea',14,1,40,3,sb);
+  const cd=ev(A,'Cold',6,null);sy(A,'Cough',5,7,null,2,cd);sy(A,'Headache',3,16,4,2,cd);sy(A,'Congestion',6,9,null,2,cd);dz(A,'Tea',2,20);dz(A,'Honey',1,21);
+  // child
+  dz(B,'Flu shot',60,10);sy(B,'Fever',59,18,20,2);sy(B,'Body aches',59,12,30,1);
+  const bc=ev(B,'Cold',45,40);sy(B,'Runny nose',45,8,4*24,1,bc);sy(B,'Cough',44,8,5*24,2,bc);
+  // visits and questions
+  const v1={id:uid(),p:A.id,doc:neuro.id,at:at(23,14),note:'Reviewed fatigue after the last infusion. Next infusion as scheduled.',sample:true};S.vs.push(v1);
+  S.qs.push({id:uid(),p:A.id,doc:neuro.id,text:'Is feeling wiped out for a few days after the infusion expected?',at:at(30,12),ans:'Keep logging how long it lasts and bring the dates. Call if it lasts more than a week.',ansAt:v1.at,visit:v1.id,sample:true});
+  S.qs.push({id:uid(),p:A.id,doc:neuro.id,text:'Should the next infusion be timed around the baby’s arrival?',at:at(10,12),ans:'',ansAt:null,visit:null,sample:true});
+  S.qs.push({id:uid(),p:A.id,doc:ob.id,text:'Which pain reliever is OK while breastfeeding?',at:at(8,12),ans:'',ansAt:null,visit:null,sample:true});
+  S.qs.push({id:uid(),p:A.id,doc:ob.id,text:'I keep catching colds. Is there anything to lower the chances before delivery?',at:at(4,12),ans:'',ansAt:null,visit:null,sample:true});
+  S.qs.push({id:uid(),p:B.id,doc:ped.id,text:'Fever the day after the flu shot: anything to do differently next year?',at:at(57,12),ans:'',ansAt:null,visit:null,sample:true});
+  const up={id:uid(),p:A.id,doc:ob.id,at:at(-3,10),note:'',sample:true};S.vs.push(up);
+  S.active='all';save();
+}
+function clearSample(){
+  const ids=new Set(S.people.filter(p=>p.sample).map(p=>p.id));
+  S.people=S.people.filter(p=>!p.sample);['sy','ev','dz','qs','vs'].forEach(k=>S[k]=S[k].filter(r=>!r.sample&&!ids.has(r.p)));
+  S.lib.doc=S.lib.doc.filter(d=>!d.sample);if(S.set.homeSample){S.set.home=null;delete S.set.homeSample}
+  if(!person(S.active))S.active='all';save();
+}
+
+/* ---------- export rows ---------- */
+addEventListener('claude:export',e=>e.detail?.setRows?.('#main',entries().sort((a,b)=>b.t-a.t).map(x=>({When:fDT(x.t),Who:pName(x.r.p),What:x.title,Details:x.meta,Notes:x.r.note||''}))));
+
+/* ---------- start ---------- */
+/* Before any upgrade, keep a copy of the data exactly as the old version left it (photos stay where they are). Keeps the last 5. */
+async function snapshot(raw,why){if(!idb)return;try{await tx('snap','readwrite',st=>st.put({at:Date.now(),why,appVer:raw.appVer||'1.0 or earlier',data:raw},'s'+Date.now()));
+  const keys=(await tx('snap','readonly',st=>st.getAllKeys()))||[];const old=keys.sort().slice(0,-5);if(old.length)await tx('snap','readwrite',st=>{let q;old.forEach(k=>q=st.delete(k));return q})}catch(_){}}
+async function listSnaps(){if(!idb)return[];try{const keys=(await tx('snap','readonly',st=>st.getAllKeys()))||[];const out=[];for(const k of keys.sort().reverse()){const v=await tx('snap','readonly',st=>st.get(k));if(v)out.push({k,...v})}return out}catch(_){return[]}}
+async function upgrade(v){
+  if((v.v||1)>DATA_VERSION){readOnly=true;return merge(v)} /* saved by a newer Underflow: show it, never overwrite it */
+  const changed=(v.v||1)<DATA_VERSION||v.appVer!==APP_VERSION;
+  if(changed)await snapshot(JSON.parse(JSON.stringify(v)),(v.v||1)<DATA_VERSION?'Before data upgrade':'Before app update');
+  let o=merge(v);for(let n=(v.v||1);n<DATA_VERSION;n++){try{MIGRATIONS[n]?.(o)}catch(e){console.error('migration',n,e)}}
+  o.v=DATA_VERSION;o.appVer=APP_VERSION;if(changed){S=o;persist()}return o;
+}
+async function start(){
+  const v=await load(); if(v)S=await upgrade(v);
+  try{navigator.storage?.persist?.()}catch(_){}
+  applyTheme(); render();
+  if(readOnly)toast('This data was saved by a newer version of Underflow. Update the app to make changes. Nothing has been changed.',12000);
+  try{const q=new URLSearchParams(location.search).get('say');if(q){history.replaceState(null,'',location.pathname);saySheet(q)}}catch(_){}
+  migratePhotos().then(sweepPhotos);
+  try{if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(_){}
+  window.claude?.hot?.snapshot?.(()=>({tab:ui.tab}));
+}
+const hot=window.claude?.hot;
+if(hot?.ready)hot.ready(d=>{if(d?.tab)ui.tab=d.tab;start()});else start();
+setInterval(()=>{if(sheet.hidden&&ui.tab==='home')render()},60000);
+}
+</script>
+</body>
+</html>
