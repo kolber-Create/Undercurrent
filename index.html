@@ -187,7 +187,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const H=36e5, D=864e5, KEY='underflow-v1';
 /* APP_VERSION: bump on every update. DATA_VERSION: bump only when the saved data's shape changes, and add a step to MIGRATIONS. */
-const APP_VERSION='1.3.0', DATA_VERSION=2;
+const APP_VERSION='1.4.0', DATA_VERSION=2;
 const MIGRATIONS={
   1:o=>{o.set={notify:true,...o.set};o.people.forEach((p,i)=>{if(!p.color)p.color=COLORS[i%COLORS.length]})} /* 1 → 2 */
 };
@@ -382,6 +382,9 @@ const viewer=$('#viewer');
 async function viewPhoto(id){const ph=await getPhoto(id).catch(()=>null);if(!ph)return toast('That photo couldn’t be found.');$('img',viewer).src=ph.full;viewer.hidden=false}
 viewer.addEventListener('click',()=>{viewer.hidden=true;$('img',viewer).removeAttribute('src')});
 document.addEventListener('click',e=>{const t=e.target.closest('[data-photo]');if(t&&!sheet.contains(t)){e.stopPropagation();const r=S.sy.find(x=>x.id===t.dataset.photo);if(r?.photos?.[0])viewPhoto(r.photos[0])}},true);
+/* ---------- diagnoses ---------- */
+const docShort=id=>nm('doc',id).replace(/\s*\(.*?\)\s*/g,' ').trim();
+const dxText=e=>e&&e.dxDoc?`diagnosed by ${docShort(e.dxDoc)}${e.dxAt?' on '+fD(e.dxAt):''}`:'';
 /* ---------- forms ---------- */
 const sevHTML=v=>`<div class="field"><span class="lab">How bad (optional)</span>${chipsHTML('sev',[1,2,3,4,5].map(n=>({id:String(n),name:n+(n===1?' mild':n===3?' medium':n===5?' severe':'')})),v?[String(v)]:[],false)}</div>`;
 function openEvents(p,keep){return S.ev.filter(e=>e.p===p&&(!e.end||e.id===keep))}
@@ -462,22 +465,27 @@ function evSheet(rec,kind){
   openSheet(isNew?(kind==='stage'?'Add a life stage':kind==='ongoing'?'Add a condition':'Sickness or condition'):'Edit',`
     ${whoHTML(defWho(rec))}
     ${KINDS.filter(([k])=>!kind||k===kind).map(([k,l])=>`<div class="field"><span class="lab">${kind?'Which one':l}</span>${chipsHTML('cond',S.lib.cond.filter(c=>c.kind===k),rec.t?[rec.t]:[],false).replace('data-group="cond"',`data-group="cond" data-kind="${k}"`)}</div>`).join('')}
-    <button type="button" class="chip add" data-add="cond">+ New</button>
+    <button type="button" class="chip add" data-add="cond">+ New sickness or condition</button>
     <div class="newrow" data-new="cond" hidden><input type="text" id="new-cond" placeholder="Name, like Strep throat"><select id="new-kind" aria-label="Type">${KINDS.map(([k,l])=>`<option value="${k}" ${k===kind?'selected':''}>${l.slice(0,-1)}</option>`).join('')}</select><button type="button" class="btn sm">Add</button></div>
     ${timeHTML('f-start','Started',rec.start||Date.now())}
     <label class="tog"><input type="checkbox" id="f-ongoing" ${rec.end?'':'checked'}> Still going</label>
     <div id="endwrap" ${rec.end?'':'hidden'}>${timeHTML('f-end','Ended',rec.end||Date.now())}</div>
+    <div class="field"><span class="lab">Diagnosed by (optional)</span>${chipsHTML('doc',[{id:'',name:'No doctor yet'},...docItems()],[rec.dxDoc||''],false,'doc')}${docNewHTML}</div>
+    <div id="dxwrap" ${rec.dxDoc?'':'hidden'}>${timeHTML('f-dx','Diagnosed on',rec.dxAt||rec.start||Date.now())}${rec.dxVisit&&S.vs.some(v=>v.id===rec.dxVisit)?'<p class="meta">Linked to the visit where it was diagnosed.</p>':''}</div>
     <div class="field"><label for="f-note">Notes</label><textarea id="f-note" rows="2" placeholder="Optional">${esc(rec.note)}</textarea></div>
     <div class="actions">${isNew?'':'<button type="button" class="btn ghost danger" id="f-del">Delete</button>'}<button type="button" class="btn" id="f-save">Save</button></div>`,
   panel=>{
     addLibInline('cond',row=>({kind:$('#new-kind',row).value}));
+    addLibInline('doc',row=>({spec:$('#new-spec',row).value.trim(),phone:$('#new-docphone',row).value.trim()}));
+    panel.addEventListener('pick',e=>{if(e.detail.group==='doc')$('#dxwrap',panel).hidden=!e.detail.v});
     $('#f-ongoing',panel).addEventListener('change',e=>{$('#endwrap',panel).hidden=e.target.checked});
     if(!isNew)twoTap($('#f-del',panel),()=>{S.ev=S.ev.filter(x=>x!==rec);S.sy.forEach(s=>{if(s.e===rec.id)s.e=null});save();closeSheet();render();toast('Deleted')});
     $('#f-save',panel).addEventListener('click',()=>{
       const p=picked('who')[0], t=picked('cond')[0]; if(!p)return err('Pick who this is for.'); if(!t)return err('Pick a sickness or condition.');
       const start=getTime('f-start',rec.start), end=$('#f-ongoing',panel).checked?null:getTime('f-end',rec.end);
       if(end&&end<start)return err('The end time is before the start time.');
-      const r={p,t,start,end,note:$('#f-note',panel).value.trim()};
+      const dxDoc=picked('doc')[0]||null;
+      const r={p,t,start,end,note:$('#f-note',panel).value.trim(),dxDoc,dxAt:dxDoc?getTime('f-dx',rec.dxAt??start):null,dxVisit:dxDoc&&dxDoc===rec.dxDoc?rec.dxVisit||null:null};
       if(isNew){r.id=uid();S.ev.push(r)}else Object.assign(rec,r);
       save();closeSheet();render();toast('Saved.');if(rec._after)setTimeout(rec._after,0);
     });
@@ -534,12 +542,21 @@ function qSheet(rec){
 
 function visitSheet(rec){
   if(!S.people.length)return needPeople();
-  const isNew=!rec; rec=rec||{};
-  openSheet(isNew?'Doctor visit':'Edit visit',`
+  const isNew=!rec||!!rec._draft; rec=rec||{}; const appt=!!rec._appt;
+  const dxNow=rec.id?S.ev.filter(e=>e.dxVisit===rec.id).map(e=>e.t):[];
+  openSheet(isNew?(appt?'Add an appointment':'Doctor visit'):'Edit visit',`
     ${whoHTML(defWho(rec))}
     <div class="field"><span class="lab">Doctor</span>${chipsHTML('doc',docItems(),rec.doc?[rec.doc]:[],false,'doc')}${docNewHTML}</div>
-    ${timeHTML('v-at','When (a future time makes it an upcoming appointment)',rec.at||Date.now())}
+    ${timeHTML('v-at',appt?'When':'When (a future time makes it an upcoming appointment)',rec.at||Date.now())}
+    <div class="field"><label for="v-why">Reason for the visit (optional)</label><input type="text" id="v-why" value="${esc(rec.why)}" placeholder="Like 6-month checkup or ear pain"></div>
+    <div class="field"><label for="v-where">Where (optional)</label><input type="text" id="v-where" value="${esc(rec.where)}" placeholder="Clinic or address"></div>
+    <div id="vpast" ${appt?'hidden':''}>
     <div id="vq"></div>
+    <div class="field"><span class="lab">Diagnoses from this visit</span>
+      <p class="meta">Pick any the doctor diagnosed. If it’s already logged and still going, it’s marked as diagnosed instead of added twice.</p>
+      ${KINDS.map(([k,l])=>`<span class="meta" style="display:block;margin:8px 0 4px">${l}</span>${chipsHTML('dx',S.lib.cond.filter(c=>c.kind===k),dxNow,true).replace('data-group="dx"',`data-group="dx" data-kind="${k}"`)}`).join('')}
+      <button type="button" class="chip add mt" data-add="dx">+ New sickness or condition</button>
+      <div class="newrow" data-new="dx" hidden><input type="text" id="new-dx" placeholder="Name, like Strep throat"><select id="new-dxkind" aria-label="Type">${KINDS.map(([k,l])=>`<option value="${k}">${l.slice(0,-1)}</option>`).join('')}</select><button type="button" class="btn sm">Add</button></div></div>
     <div class="field"><span class="lab">From a recording (optional)</span>
       <p class="meta">Record the visit with the iPhone Notes app. Paste its summary below, or tap Copy instructions, paste them into Claude with the transcript, and paste Claude's reply below.</p>
       <div class="btns"><button type="button" class="btn sm ghost" id="v-copy">Copy instructions for Claude</button></div>
@@ -548,9 +565,18 @@ function visitSheet(rec){
       <div class="btns"><button type="button" class="btn sm" id="v-fill">Fill in from pasted text</button></div></div>
     <div class="field"><label for="v-note">Visit notes</label><textarea id="v-note" rows="4" placeholder="What was discussed, test results, plan">${esc(rec.note)}</textarea></div>
     <div class="field"><label for="v-next">To ask next time (one per line)</label><textarea id="v-next" rows="3" placeholder="Each line becomes a question for this doctor"></textarea></div>
+    </div>
+    ${appt?'<p class="meta">After the appointment, tap it on the Doctor tab to add notes, answers and diagnoses.</p>':''}
     <div class="actions">${isNew?'':'<button type="button" class="btn ghost danger" id="f-del">Delete</button>'}<button type="button" class="btn" id="f-save">Save</button></div>`,
   panel=>{
     addLibInline('doc',row=>({spec:$('#new-spec',row).value.trim(),phone:$('#new-docphone',row).value.trim()}));
+    const dxRow=$('[data-new="dx"]',panel);
+    $('button',dxRow).addEventListener('click',()=>{const name=$('#new-dx',panel).value.trim();if(!name)return;const kind=$('#new-dxkind',panel).value;
+      const ex=S.lib.cond.find(c=>c.name.toLowerCase()===name.toLowerCase());const item=ex||{id:uid(),name,kind};if(!ex){S.lib.cond.push(item);save()}
+      let b=$(`.chips[data-group="dx"] .chip[data-v="${CSS.escape(item.id)}"]`,panel);
+      if(!b){b=document.createElement('button');b.type='button';b.className='chip';b.dataset.v=item.id;b.textContent=item.name;b.setAttribute('aria-pressed','false');$(`.chips[data-group="dx"][data-kind="${item.kind}"]`,panel).appendChild(b)}
+      if(b.getAttribute('aria-pressed')!=='true')b.click();$('#new-dx',panel).value='';dxRow.hidden=true});
+    const vat=$('#v-at',panel);vat.addEventListener('change',()=>{if(appt&&fromIn(vat.value)<Date.now())$('#vpast',panel).hidden=false});
     let qOrder=[];
     const drawQ=()=>{const p=picked('who')[0], d=picked('doc')[0];
       const list=S.qs.filter(q=>q.p===p&&((!q.ans&&(!q.doc||q.doc===d))||(rec.id&&q.visit===rec.id)));
@@ -564,13 +590,19 @@ function visitSheet(rec){
       if(r.notes.length){const vn=$('#v-note',panel);vn.value=(vn.value.trim()?vn.value.trim()+'\n':'')+r.notes.join('\n')}
       if(r.next.length){const nx=$('#v-next',panel);nx.value=(nx.value.trim()?nx.value.trim()+'\n':'')+r.next.join('\n')}
       $('#v-paste',panel).value='';err('');toast(`Filled in ${plural(n,'answer')}${r.notes.length?' and added notes':''}${r.next.length?` and ${plural(r.next.length,'question')} for next time`:''}. Check them, then Save.`,7000)});
-    if(!isNew)twoTap($('#f-del',panel),()=>{S.vs=S.vs.filter(x=>x!==rec);S.qs.forEach(q=>{if(q.visit===rec.id)q.visit=null});save();closeSheet();render();toast('Deleted')});
+    if(!isNew)twoTap($('#f-del',panel),()=>{S.vs=S.vs.filter(x=>x!==rec);S.qs.forEach(q=>{if(q.visit===rec.id)q.visit=null});S.ev.forEach(e=>{if(e.dxVisit===rec.id)e.dxVisit=null});save();closeSheet();render();toast('Visit deleted. Its diagnoses stay on the sicknesses.')});
     $('#f-save',panel).addEventListener('click',()=>{
       const p=picked('who')[0], doc=picked('doc')[0]; if(!p)return err('Pick who this is for.'); if(!doc)return err('Pick or add the doctor.');
-      const at=getTime('v-at',rec.at); const v=isNew?{id:uid()}:rec; Object.assign(v,{p,doc,at,note:$('#v-note',panel).value.trim()}); if(isNew)S.vs.push(v);
+      const at=getTime('v-at',rec.at); const v=isNew?{id:uid()}:rec; Object.assign(v,{p,doc,at,note:$('#v-note',panel).value.trim(),why:$('#v-why',panel).value.trim(),where:$('#v-where',panel).value.trim()}); delete v._draft; delete v._appt; if(isNew)S.vs.push(v);
+      /* diagnoses: link to an open entry of the same sickness, or start a new one at the visit time */
+      const dx=picked('dx');let nDx=0;
+      S.ev.filter(e=>e.dxVisit===v.id&&!dx.includes(e.t)).forEach(e=>{if(e.fromVisit===v.id&&!S.sy.some(s=>s.e===e.id)&&!e.note){S.ev=S.ev.filter(x=>x!==e)}else{e.dxVisit=null;if(e.dxDoc===doc){e.dxDoc=null;e.dxAt=null}}});
+      dx.forEach(t=>{let e=S.ev.find(x=>x.dxVisit===v.id&&x.t===t)||S.ev.find(x=>x.p===p&&x.t===t&&!x.end&&!x.dxVisit);
+        if(!e){e={id:uid(),p,t,start:at,end:null,note:'',fromVisit:v.id};S.ev.push(e)}
+        Object.assign(e,{p,dxDoc:doc,dxAt:at,dxVisit:v.id});nDx++});
       $$('[data-q]',panel).forEach(ta=>{const q=S.qs.find(x=>x.id===ta.dataset.q);const a=ta.value.trim();if(!q)return;if(a){q.ans=a;q.ansAt=q.ansAt&&q.visit===v.id?q.ansAt:at;q.visit=v.id;q.doc=q.doc||doc}else if(q.visit===v.id){q.ans='';q.ansAt=null;q.visit=null}});
       $('#v-next',panel).value.split('\n').map(s=>s.trim()).filter(Boolean).forEach(text=>S.qs.push({id:uid(),p,doc,text,at:Date.now(),ans:'',ansAt:null,visit:null}));
-      save();closeSheet();ui.tab='doc';ui.doc.sub='v';render();toast('Visit saved.');
+      save();closeSheet();ui.tab='doc';ui.doc.sub='v';render();toast(at>Date.now()?'Appointment saved.':`Visit saved${nDx?` with ${plural(nDx,'diagnosis').replace('diagnosiss','diagnoses')}`:''}.`);
     });
   });
 }
@@ -641,7 +673,7 @@ function sayParse(text,defP){
   const symId=n=>S.lib.sym.find(x=>x.name===n)?.id;
   const push=x=>{const k=sig(x);if(seen.has(k))return false;seen.add(k);items.push(x);return true};
   let curP=defP;
-  const sents=String(text).split(/(?<=[.!?])\s+|\n+/).map(x=>x.trim()).filter(Boolean);
+  const sents=String(text).replace(/\b(dr|mr|mrs|ms|st|jr|sr)\./gi,'$1').split(/(?<=[.!?])\s+|\n+/).map(x=>x.trim()).filter(Boolean);
   for(const orig of sents){
     let s=' '+orig.toLowerCase().replace(/[’‘]/g,"'").replace(/[“”"]/g,' ')+' ';
     const i0=items.length; let any=false, qText=null;
@@ -671,7 +703,9 @@ function sayParse(text,defP){
           if(ending){if(open)any=push({type:'end',kind:'ev',ref:open.id,p:curP,t:m.id,time:clT??now,tl:'Ended'})||any;continue}
           if(kind==='stage'&&!/\b(started|starting|began|begin|is|am|are|got|just|now|found out)\b/.test(before))continue;
           if(open){if(kind==='illness')lastIll[curP]='E:'+open.id;any=true;continue}
-          const key='k'+items.length;if(push({type:'ev',p:curP,t:m.id,time:clT??sentT??now,tl:'Started',key,note:''})){any=true;if(kind==='illness')lastIll[curP]=key}}
+          const key='k'+items.length,it={type:'ev',p:curP,t:m.id,time:clT??sentT??now,tl:'Started',key,note:''};
+          if(/\bdiagnos/.test(s))for(const d of S.lib.doc){const toks=[...d.name.toLowerCase().replace(/\(.*?\)/g,'').replace(/\bdr\b\.?/g,'').split(/[^a-z]+/).filter(w=>w.length>2),...(d.spec?[d.spec.toLowerCase()]:[])];if(toks.some(w=>wordRe(w).test(s))){it.dxDoc=d.id;break}}
+          if(push(it)){any=true;if(kind==='illness')lastIll[curP]=key}}
       }
     }
     if(/\b(had the baby|baby (?:is here|came|arrived|was born)|gave birth|delivered)\b/.test(s)){const open=S.ev.find(x=>x.p===curP&&nm('cond',x.t)==='Pregnancy'&&!x.end);if(open)any=push({type:'end',kind:'ev',ref:open.id,p:curP,t:open.t,time:sentT??now,tl:'Ended'})||any}
@@ -692,7 +726,7 @@ function sayLabel(x){
   if(x.type==='still'){const r=S.sy.find(s=>s.id===x.ref);return `${who}: ${nm('sym',x.t)} is still going (since ${r?fD(r.start):'earlier'})`}
   if(x.type==='end'){const r=(x.kind==='ev'?S.ev:S.sy).find(s=>s.id===x.ref);return `${who}: ${x.kind==='ev'?nm('cond',x.t):nm('sym',x.t)} ended (started ${r?fD(r.start):'earlier'})`}
   if(x.type==='dose')return `${who}: took ${nm('trt',x.t)}${x.amt?' '+x.amt:''}`;
-  if(x.type==='ev'){const k=lib('cond',x.t)?.kind;return `${who}: ${k==='stage'?'life stage':'sickness'} ${nm('cond',x.t)} started`}
+  if(x.type==='ev'){const k=lib('cond',x.t)?.kind;return `${who}: ${k==='stage'?'life stage':k==='ongoing'?'condition':'sickness'} ${nm('cond',x.t)} started${x.dxDoc?', diagnosed by '+docShort(x.dxDoc):''}`}
   if(x.type==='q')return `${who}: question${x.doc?' for '+nm('doc',x.doc):''}: ${x.text}`;
   return '';
 }
@@ -714,7 +748,7 @@ function saySheet(text){
       const after=()=>{SAY.skip.add(sig(x));SAY.skip.add('pt|'+x.p+'|'+x.t);saySheet()}, el=$('#say-d'+b.dataset.saymore,panel), time=el&&toIn(x.time)!==el.value?fromIn(el.value):x.time;
       if(x.type==='sym')symSheet({_draft:1,_after:after,p:x.p,t:x.t,start:time,end:x.dur?time+x.dur:null,sev:x.sev,note:x.note,e:x.link?.startsWith('E:')?x.link.slice(2):null});
       if(x.type==='dose')doseSheet({_draft:1,_after:after,p:x.p,t:x.t,amt:x.amt,at:time,note:x.note});
-      if(x.type==='ev')evSheet({_draft:1,_after:after,p:x.p,t:x.t,start:time,note:x.note});
+      if(x.type==='ev')evSheet({_draft:1,_after:after,p:x.p,t:x.t,start:time,note:x.note,dxDoc:x.dxDoc||null,dxAt:x.dxDoc?time:null});
       if(x.type==='q')qSheet({_draft:1,_after:after,p:x.p,doc:x.doc,text:x.text});
     });
     $('#say-save',panel).addEventListener('click',()=>sayApply(panel));
@@ -734,7 +768,7 @@ function sayApply(panel){
   const now=Date.now(),keys={},made=[];let n=0;
   const tOf=(x,i)=>{const el=$('#say-d'+i,panel);return el&&toIn(x.time)!==el.value?fromIn(el.value):x.time};
   const on=i=>$('#say-c'+i,panel)?.checked;
-  SAY.items.forEach((x,i)=>{if(!on(i)||x.type!=='ev')return;const r={id:uid(),p:x.p,t:x.t,start:tOf(x,i),end:null,note:x.note||''};S.ev.push(r);keys[x.key]=r.id;n++});
+  SAY.items.forEach((x,i)=>{if(!on(i)||x.type!=='ev')return;const r={id:uid(),p:x.p,t:x.t,start:tOf(x,i),end:null,note:x.note||'',dxDoc:x.dxDoc||null,dxAt:x.dxDoc?tOf(x,i):null,dxVisit:null};S.ev.push(r);keys[x.key]=r.id;n++});
   SAY.items.forEach((x,i)=>{if(!on(i))return;const time=tOf(x,i);
     if(x.type==='sym'){const e=x.link?(x.link.startsWith('E:')?x.link.slice(2):keys[x.link]||null):null;const r={id:uid(),p:x.p,t:x.t,start:time,end:x.dur?time+x.dur:null,sev:x.sev||null,e,note:x.note||'',at:now,photos:[]};S.sy.push(r);made.push(r);n++}
     if(x.type==='dose'){const r={id:uid(),p:x.p,t:x.t,amt:x.amt,at:time,note:x.note||''};S.dz.push(r);grabLoc(r);n++}
@@ -816,9 +850,9 @@ function askSummary(){
   if(P?.info)L.push(`About ${P.name}: ${P.info}`);
   if(inc.cond){const op=S.ev.filter(e=>e.p===p&&!e.end),k=e=>lib('cond',e.t)?.kind;
     const on=op.filter(e=>k(e)==='ongoing'),st=op.filter(e=>k(e)==='stage'),il=op.filter(e=>k(e)==='illness');
-    if(on.length)L.push('Ongoing conditions: '+on.map(e=>nm('cond',e.t)).join(', ')+'.');
+    if(on.length)L.push('Ongoing conditions: '+on.map(e=>nm('cond',e.t)+(e.dxDoc?` (${dxText(e)})`:'')).join(', ')+'.');
     if(st.length)L.push('Right now: '+st.map(e=>`${nm('cond',e.t)} (logged since ${fD(e.start)})`).join(', ')+'.');
-    if(il.length)L.push('Sick right now with: '+il.map(e=>`${nm('cond',e.t)} (since ${fD(e.start)})`).join(', ')+'.')}
+    if(il.length)L.push('Sick right now with: '+il.map(e=>`${nm('cond',e.t)} (since ${fD(e.start)}${e.dxDoc?', '+dxText(e):''})`).join(', ')+'.')}
   if(inc.sym){const ss=S.sy.filter(s=>s.p===p&&(s.end||now)>=now-30*D).sort((a,b)=>a.start-b.start).slice(-25);
     if(ss.length){L.push('Symptoms in the last 30 days:');ss.forEach(s=>L.push(`- ${nm('sym',s.t)}: ${fDT(s.start)}${s.end?' to '+fDT(s.end)+' ('+dur(s.end-s.start)+')':', still going'}${s.sev?', severity '+s.sev+' of 5':''}${s.note?'. Note: '+s.note:''}`))}else L.push('No symptoms logged in the last 30 days.')}
   if(inc.dz){const g={};S.dz.filter(d=>d.p===p&&d.at>=now-30*D&&!lib('trt',d.t)?.watch).forEach(d=>(g[d.t]=g[d.t]||[]).push(d));
@@ -903,9 +937,9 @@ document.addEventListener('click',e=>{if(e.target.id==='inst-x'){try{localStorag
 function entries(){
   return [
     ...S.sy.map(r=>({k:'sy',r,t:r.start,title:nm('sym',r.t),meta:[r.end?'lasted '+dur(r.end-r.start):'still going',r.sev?'severity '+r.sev:'',r.e?'part of '+nm('cond',S.ev.find(e=>e.id===r.e)?.t):''].filter(Boolean).join(' · ')})),
-    ...S.ev.map(r=>({k:'ev',r,t:r.start,title:nm('cond',r.t),meta:(lib('cond',r.t)?.kind==='illness'?'Sickness':lib('cond',r.t)?.kind==='stage'?'Life stage':'Condition')+' · '+(r.end?'lasted '+dur(r.end-r.start):'ongoing')})),
+    ...S.ev.map(r=>({k:'ev',r,t:r.start,title:nm('cond',r.t),meta:(lib('cond',r.t)?.kind==='illness'?'Sickness':lib('cond',r.t)?.kind==='stage'?'Life stage':'Condition')+' · '+(r.end?'lasted '+dur(r.end-r.start):'ongoing')+(r.dxDoc?' · '+dxText(r):'')})),
     ...S.dz.map(r=>({k:'dz',r,t:r.at,title:nm('trt',r.t)+(r.amt?' · '+r.amt:''),meta:'Took'})),
-    ...S.vs.map(r=>({k:'vs',r,t:r.at,title:'Visit: '+nm('doc',r.doc),meta:r.at>Date.now()?'Upcoming appointment':'Doctor visit'}))
+    ...S.vs.map(r=>({k:'vs',r,t:r.at,title:'Visit: '+nm('doc',r.doc),meta:[r.at>Date.now()?'Upcoming appointment':'Doctor visit',r.why||'',S.ev.filter(e=>e.dxVisit===r.id).length?'diagnosed '+S.ev.filter(e=>e.dxVisit===r.id).map(e=>nm('cond',e.t)).join(', '):''].filter(Boolean).join(' · ')}))
   ];
 }
 function editEntry(k,id){const L={sy:S.sy,ev:S.ev,dz:S.dz,vs:S.vs,qs:S.qs}[k];const r=L.find(x=>x.id===id);if(!r)return;({sy:symSheet,ev:evSheet,dz:doseSheet,vs:visitSheet,qs:qSheet})[k](r)}
@@ -921,8 +955,8 @@ function vHome(){
   const open=S.sy.filter(s=>!s.end&&inP(s)).sort((a,b)=>a.start-b.start);
   const evOpen=S.ev.filter(e=>!e.end&&inP(e));
   const kindOf=e=>lib('cond',e.t)?.kind, ill=evOpen.filter(e=>kindOf(e)==='illness'), stages=evOpen.filter(e=>kindOf(e)==='stage'), ongoing=evOpen.filter(e=>kindOf(e)==='ongoing');
-  const evRow=(e,lab)=>`<div class="row"><span class="dot" style="background:${esc(pColor(e.p))}"></span><div class="m"><button class="tapr" data-edit="ev" data-id="${esc(e.id)}"><span class="m"><b>${esc(nm('cond',e.t))}</b><span class="meta">${esc(pName(e.p))} · since ${fD(e.start)} (${dur(now-e.start)})</span></span></button><div class="btns"><button class="btn sm ghost" data-end="ev" data-id="${esc(e.id)}">${lab}</button></div></div></div>`;
-  const next=S.vs.filter(v=>v.at>now&&inP(v)).sort((a,b)=>a.at-b.at)[0];
+  const evRow=(e,lab)=>`<div class="row"><span class="dot" style="background:${esc(pColor(e.p))}"></span><div class="m"><button class="tapr" data-edit="ev" data-id="${esc(e.id)}"><span class="m"><b>${esc(nm('cond',e.t))}</b><span class="meta">${esc(pName(e.p))} · since ${fD(e.start)} (${dur(now-e.start)})${e.dxDoc?' · '+esc(dxText(e)):''}</span></span></button><div class="btns"><button class="btn sm ghost" data-end="ev" data-id="${esc(e.id)}">${lab}</button></div></div></div>`;
+  const ups=S.vs.filter(v=>v.at>now&&inP(v)).sort((a,b)=>a.at-b.at);
   const recent=entries().filter(x=>inP(x.r)&&x.t<=now).sort((a,b)=>b.t-a.t).slice(0,6);
   return `${installHint()}<button class="sayb" data-act="say"><b>Say it</b><span>Talk or type a sentence instead of tapping</span></button>
   <div class="quick">
@@ -937,14 +971,14 @@ function vHome(){
   <div class="card"><h3>Life stages</h3>${stages.length?stages.map(e=>evRow(e,'It ended')).join(''):'<p class="empty">None right now. Life stages are things like pregnancy or breastfeeding.</p>'}<div class="btns"><button class="btn sm ghost" data-act="stage">+ Add life stage</button></div>
     <h3 style="margin-top:18px">Ongoing conditions</h3>${ongoing.length?ongoing.map(e=>evRow(e,'No longer applies')).join(''):'<p class="empty">None added, like asthma or allergies.</p>'}<div class="btns"><button class="btn sm ghost" data-act="ongoing">+ Add condition</button></div>
     <p class="meta mt">Ending one keeps its history for charts. Added one by mistake? Tap it and choose Delete.</p></div>
-  ${next?`<div class="card"><h3>Next appointment</h3><p><b>${esc(nm('doc',next.doc))}</b> · ${esc(pName(next.p))}<br><span class="meta">${fDT(next.at)} · ${plural(S.qs.filter(q=>q.p===next.p&&!q.ans&&(!q.doc||q.doc===next.doc)).length,'question')} waiting</span></p><div class="btns"><button class="btn sm" data-report="${esc(next.id)}">Prep report</button><button class="btn sm ghost" data-edit="vs" data-id="${esc(next.id)}">Visit notes</button>${docPhone(next.doc)?`<a class="btn sm ghost" href="tel:${esc(telOf(docPhone(next.doc)))}">Call</a>`:''}</div></div>`:''}
+  <div class="card"><h3>Appointments</h3>${ups.length?ups.slice(0,3).map(v=>`<div class="row"><span class="dot" style="background:${esc(pColor(v.p))}"></span><div class="m"><button class="tapr" data-edit="vs" data-id="${esc(v.id)}"><span class="m"><b>${esc(nm('doc',v.doc))}</b><span class="meta">${esc(pName(v.p))} · ${fDT(v.at)}${v.why?' · '+esc(v.why):''}${v.where?' · '+esc(v.where):''} · ${plural(S.qs.filter(q=>q.p===v.p&&!q.ans&&(!q.doc||q.doc===v.doc)).length,'question')} waiting</span></span></button><div class="btns"><button class="btn sm" data-report="${esc(v.id)}">Prep report</button>${docPhone(v.doc)?`<a class="btn sm ghost" href="tel:${esc(telOf(docPhone(v.doc)))}">Call</a>`:''}</div></div></div>`).join('')+(ups.length>3?`<p class="meta mt">${ups.length-3} more on the Doctor tab.</p>`:''):'<p class="empty">No upcoming appointments.</p>'}<div class="btns"><button class="btn sm ghost" data-act="appt">+ Add appointment</button></div></div>
   <div class="card"><h3>Recent</h3>${recent.length?recent.map(x=>entryRow(x).replace(fT(x.t),fD(x.t)+', '+fT(x.t))).join(''):'<p class="empty">Your entries will show up here.</p>'}</div>`;
 }
 document.addEventListener('click',e=>{
   if(sheet.contains(e.target))return;
   const a=e.target.closest('[data-act]');
   if(a){const k=a.dataset.act;
-    if(k==='say')saySheet(); if(k==='sym')symSheet(); if(k==='dz')doseSheet(); if(k==='ev')evSheet(); if(k==='q')qSheet(); if(k==='visit')visitSheet(); if(k==='stage')evSheet(null,'stage'); if(k==='ongoing')evSheet(null,'ongoing');
+    if(k==='say')saySheet(); if(k==='sym')symSheet(); if(k==='dz')doseSheet(); if(k==='ev')evSheet(); if(k==='q')qSheet(); if(k==='visit')visitSheet(); if(k==='appt'){const d=new Date();d.setDate(d.getDate()+1);d.setHours(9,0,0,0);visitSheet({_draft:1,_appt:1,at:d.getTime()})} if(k==='stage')evSheet(null,'stage'); if(k==='ongoing')evSheet(null,'ongoing');
     if(k==='addPerson'){const i=$('#w-name')||$('#s-name');const n=i?.value.trim();if(!n)return;S.people.push({id:uid(),name:n,color:COLORS[S.people.length%COLORS.length]});save();render();toast(n+' added.');($('#w-name')||$('#s-name'))?.focus()}
     if(k==='sample'){loadSample();render();toast('Sample data loaded. Clear it any time in Settings.')}
     return}
@@ -1071,8 +1105,8 @@ function vDoc(){
   const head=segHTML('dsub',[['q','Questions'],['v','Visits'],['r','Visit report']],d.sub);
   if(d.sub==='v'){
     const vs=S.vs.filter(inP).sort((a,b)=>b.at-a.at), now=Date.now();
-    return head+`<div class="btns" style="margin-bottom:12px"><button class="btn" data-act="visit">+ Add visit or appointment</button></div>`+
-      (vs.length?vs.map(v=>{const qs=S.qs.filter(q=>q.visit===v.id);return `<div class="card"><button class="tapr" data-edit="vs" data-id="${esc(v.id)}"><span class="dot" style="background:${esc(pColor(v.p))}"></span><span class="m"><b>${esc(nm('doc',v.doc))}</b><span class="meta">${esc(pName(v.p))} · ${fDT(v.at)}${v.at>now?' · upcoming':''}</span></span></button>${v.note?`<p class="mt">${esc(v.note)}</p>`:''}${qs.map(q=>`<div class="mt">${qaHTML(q)}</div>`).join('')}${v.at>now?`<div class="btns"><button class="btn sm" data-report="${esc(v.id)}">Prep report</button></div>`:''}</div>`}).join(''):'<div class="card"><p class="empty">No visits yet. Add past visits with their notes, or upcoming appointments so the app can prep a report.</p></div>');
+    return head+`<div class="btns" style="margin-bottom:12px"><button class="btn" data-act="appt">+ Add appointment</button><button class="btn ghost" data-act="visit">+ Add visit notes</button></div>`+
+      (vs.length?vs.map(v=>{const qs=S.qs.filter(q=>q.visit===v.id);return `<div class="card"><button class="tapr" data-edit="vs" data-id="${esc(v.id)}"><span class="dot" style="background:${esc(pColor(v.p))}"></span><span class="m"><b>${esc(nm('doc',v.doc))}</b><span class="meta">${esc(pName(v.p))} · ${fDT(v.at)}${v.at>now?' · upcoming':''}${v.why?' · '+esc(v.why):''}${v.where?' · '+esc(v.where):''}</span></span></button>${(()=>{const d=S.ev.filter(e=>e.dxVisit===v.id);return d.length?`<p class="mt"><b>Diagnosed:</b> ${d.map(e=>esc(nm('cond',e.t))).join(', ')}</p>`:''})()}${v.note?`<p class="mt">${esc(v.note)}</p>`:''}${qs.map(q=>`<div class="mt">${qaHTML(q)}</div>`).join('')}${v.at>now?`<div class="btns"><button class="btn sm" data-report="${esc(v.id)}">Prep report</button></div>`:''}</div>`}).join(''):'<div class="card"><p class="empty">No visits yet. Add past visits with their notes, or upcoming appointments so the app can prep a report.</p></div>');
   }
   if(d.sub==='r')return head+vReport();
   const q=d.q.trim();
@@ -1101,7 +1135,7 @@ function vReport(){
   const pastA=S.qs.filter(q=>P(q)&&q.ans&&(R.doc==='any'||q.doc===R.doc)).sort((a,b)=>(b.ansAt||0)-(a.ansAt||0)).slice(0,5);
   const L=[];const h=(t,items)=>{if(items.length){L.push('\n'+t);items.forEach((x,i)=>L.push(`${i+1}. ${x}`))}};
   const symLines=Object.entries(symByT).map(([t,l])=>{const e=l.filter(s=>s.end);const sev=l.filter(s=>s.sev);return `${nm('sym',t)}: ${plural(l.length,'time')} (${l.map(s=>fD(s.start)).join(', ')})${e.length?', usually lasted '+dur(e.reduce((a,s)=>a+s.end-s.start,0)/e.length):''}${sev.length?', severity avg '+pad0(sev.reduce((a,s)=>a+s.sev,0)/sev.length)+' of 5':''}${l.some(s=>!s.end)?', still going':''}${l.some(s=>s.photos?.length)?', photos in Underflow':''}`});
-  const evLines=evs.map(e=>`${nm('cond',e.t)}: ${e.end?fD(e.start)+' to '+fD(e.end)+' ('+dur(e.end-e.start)+')':'since '+fD(e.start)+', ongoing'}`);
+  const evLines=evs.map(e=>`${nm('cond',e.t)}: ${e.end?fD(e.start)+' to '+fD(e.end)+' ('+dur(e.end-e.start)+')':'since '+fD(e.start)+', ongoing'}${e.dxDoc?', '+dxText(e):''}`);
   const dzLines=Object.entries(dzByT).map(([t,l])=>`${nm('trt',t)}: ${plural(l.length,'time')}${lib('trt',t)?.watch||l.length<=4?' ('+l.map(d=>fD(d.at)).join(', ')+')':', last '+fD(Math.max(...l.map(d=>d.at)))}${l[0].amt?', usually '+l[0].amt:''}`);
   L.push(`Visit notes for ${pName(R.p)} – ${docName}`,`Covers ${fD(from)} to ${fD(now)}. ${A.sick.size} sick days.`);
   h('Questions to ask',openQ.map(q=>q.text)); h('Symptoms',symLines); h('Sicknesses and conditions',evLines); h('Medicines and treatments',dzLines); h('Patterns noticed',A.pat); h('Past answers',pastA.map(q=>`${q.text} — ${q.ans} (${fD(q.ansAt||q.at)})`));

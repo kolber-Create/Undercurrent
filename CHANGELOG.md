@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.4.0 (December 28, 2026)
+
+- **Appointments:**
+  - "+ Add appointment" on Home and on the Doctor tab, with doctor, time (defaults to tomorrow at 9 AM), reason and place.
+  - Home shows the next 3 appointments with Prep report and Call buttons.
+- **Diagnoses at a visit:**
+  - Visit notes have a "Diagnoses from this visit" section.
+  - Picking a sickness that's already logged and still going marks it as diagnosed. Otherwise a new entry starts at the visit time.
+  - New sicknesses or conditions can be added right there.
+  - Unpicking a diagnosis removes only an entry the visit itself created (if nothing else is attached to it).
+- **Sicknesses:** a "Diagnosed by" doctor and date on any sickness, condition or life stage. It shows in Home, History, visit cards, the visit report and the Ask summary.
+- **Say it:**
+  - understands "diagnosed by Dr. Kim"
+  - no longer splits sentences at "Dr."
+- **Data:**
+  - new optional fields: `dxDoc`, `dxAt`, `dxVisit` and `fromVisit` on sicknesses; `why` and `where` on visits
+  - no migration needed; existing data is unchanged
+  - the automatic copy is saved before the update
+
 ## 1.3.0 (December 21, 2026)
 
 - **Ready to install on a phone:**

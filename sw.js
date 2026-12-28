@@ -2,7 +2,7 @@
    The app page is fetched fresh whenever there's a signal, so updates arrive on their own,
    and falls back to the saved copy with no signal. Health data never passes through here:
    it stays in the phone's storage. */
-const CACHE = 'underflow-1.3.0';
+const CACHE = 'underflow-1.4.0';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
