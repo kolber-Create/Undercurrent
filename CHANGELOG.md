@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.1 (December 28, 2026)
+
+- **Fix:** the type menu said "Sicknesse" and "Ongoing condition" was cut short. It now reads Sickness, Life stage and Ongoing condition, in the forms and in Settings.
+- **Forms:** name boxes no longer prompt the iPhone to AutoFill a contact.
+- **Data:** no changes.
+
 ## 1.4.0 (December 28, 2026)
 
 - **Appointments:**
